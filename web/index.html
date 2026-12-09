@@ -13,9 +13,11 @@
 <link rel="stylesheet" href="./play.css">
 <body>
 <div id="boot" class="overlay">
+    <!-- LoadingOverlay: the Mojang Studios logo (from the player's own game files) and the bar -->
+    <div class="mojang" aria-hidden="true"><i></i><i></i></div>
+    <div class="mojang-bar" aria-hidden="true"></div>
   <canvas id="sky" class="sky" aria-hidden="true"></canvas>
   <div class="boot-card">
-    <div class="mc-loading" aria-hidden="true">Loading...</div>
     <div class="bar" aria-hidden="true"></div>
     <div class="status"><span id="stage" role="status"></span><span id="elapsed"></span></div>
     <ol id="stages" class="stages"></ol>

@@ -43,17 +43,9 @@ static STATES: Mutex<Option<HashMap<u32, State>>> = Mutex::new(None);
 static BRIDGES: Mutex<Option<HashMap<u32, Pipe>>> = Mutex::new(None);
 static NEXT: AtomicU32 = AtomicU32::new(1);
 
-/// Opens the page's relay list (relay.js), where the player picks the relay.
+/// The Multiplayer screen's Relays button: the title screen opens the Relays screen.
 pub fn open_settings() {
-    #[cfg(target_family = "wasm")]
-    {
-        #[wasm_bindgen::prelude::wasm_bindgen]
-        extern "C" {
-            #[wasm_bindgen(js_namespace = globalThis, js_name = chromiumOpenRelays)]
-            fn open_relays();
-        }
-        open_relays();
-    }
+    crate::title::relays::request();
 }
 
 /// `host:port` as the relay parses it: IPv6 literals in brackets.

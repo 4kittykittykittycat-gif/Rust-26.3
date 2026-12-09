@@ -540,60 +540,186 @@ pub fn process_cape(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     Some(img)
 }
 
-/// The offline account's files beside `options.txt` (the page's account switcher writes
-/// them): its skin, the skin's model, its cape.
+/// The offline profile's files beside `options.txt`, which the Wardrobe screen writes
+/// (crates/chromium-client/src/wardrobe.rs):
+/// - `chromium-skin.txt`: `default:<character>:<wide|slim>` (a vanilla default skin),
+///   `custom:<file>:<wide|slim>` (a skin in `chromium-skins/`), or, from older builds,
+///   `wide` / `slim` with the skin in `chromium-skin.png`;
+/// - `chromium-cape.txt`: a cape in `chromium-capes/`, or `none`; older builds kept the
+///   cape in `chromium-cape.png`.
 pub const OFFLINE_SKIN_FILE: &str = "chromium-skin.png";
 pub const OFFLINE_SKIN_MODEL_FILE: &str = "chromium-skin.txt";
 pub const OFFLINE_CAPE_FILE: &str = "chromium-cape.png";
+pub const OFFLINE_CAPE_CHOICE_FILE: &str = "chromium-cape.txt";
+pub const SKIN_LIBRARY: &str = "chromium-skins";
+pub const CAPE_LIBRARY: &str = "chromium-capes";
+/// The vanilla default skins (`DefaultPlayerSkin`), each wide and slim.
+pub const DEFAULT_CHARACTERS: [&str; 9] =
+    ["steve", "alex", "ari", "efe", "kai", "makena", "noor", "sunny", "zuri"];
 
+fn offline_dir() -> Option<std::path::PathBuf> {
+    chromium_core::resource_io::current_dir().ok()
+}
 fn offline_file(name: &str) -> Option<std::path::PathBuf> {
-    let path = chromium_core::resource_io::current_dir().ok()?.join(name);
+    let path = offline_dir()?.join(name);
     chromium_core::session_io::exists(&path).then_some(path)
 }
 
-/// The offline account's own skin (`chromium-skin.png`, laid out as
-/// `process_legacy_skin` does) and whether its model is slim, read once.
-pub fn offline_skin() -> Option<(&'static [u8], bool)> {
-    static SKIN: std::sync::OnceLock<Option<(Vec<u8>, bool)>> = std::sync::OnceLock::new();
-    SKIN.get_or_init(|| {
-        let path = offline_file(OFFLINE_SKIN_FILE)?;
-        let image = chromium_core::session_io::read(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| crate::hud::decode_bytes(&bytes).map_err(|e| e.to_string()))
-            .and_then(|(w, h, rgba)| {
-                process_legacy_skin(w, h, &rgba).ok_or_else(|| "not a 64x64 or 64x32 skin".into())
-            });
-        let slim = offline_file(OFFLINE_SKIN_MODEL_FILE)
+/// The offline profile's skin choice, as `chromium-skin.txt` keeps it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SkinChoice {
+    /// The skin the profile's id gives (`DefaultPlayerSkin.get`): nothing chosen.
+    Auto,
+    Default { character: String, slim: bool },
+    Custom { file: String, slim: bool },
+    /// An older build's `chromium-skin.png`.
+    Legacy { slim: bool },
+}
+impl SkinChoice {
+    pub fn read() -> Self {
+        let Some(text) = offline_file(OFFLINE_SKIN_MODEL_FILE)
             .and_then(|p| chromium_core::session_io::read_to_string(p).ok())
-            .is_some_and(|model| model.trim() == "slim");
-        image
-            .inspect_err(|e| log::warn!("Chromium: offline skin ignored ({}): {e}", path.display()))
-            .ok()
-            .map(|rgba| (rgba, slim))
-    })
-    .as_ref()
-    .map(|(rgba, slim)| (rgba.as_slice(), *slim))
+        else {
+            return Self::Auto;
+        };
+        let text = text.trim();
+        let model = |m: &str| m == "slim";
+        let mut parts = text.splitn(3, ':');
+        match (parts.next(), parts.next(), parts.next()) {
+            (Some("default"), Some(c), Some(m)) if DEFAULT_CHARACTERS.contains(&c) => {
+                Self::Default { character: c.to_owned(), slim: model(m) }
+            }
+            (Some("custom"), Some(f), Some(m)) if safe_file(f) => {
+                Self::Custom { file: f.to_owned(), slim: model(m) }
+            }
+            (Some(m @ ("wide" | "slim")), None, None)
+                if offline_file(OFFLINE_SKIN_FILE).is_some() =>
+            {
+                Self::Legacy { slim: model(m) }
+            }
+            _ => Self::Auto,
+        }
+    }
+    pub fn write(&self) -> std::io::Result<()> {
+        let dir = offline_dir().ok_or_else(|| std::io::Error::other("no game folder"))?;
+        let model = |slim: bool| if slim { "slim" } else { "wide" };
+        let text = match self {
+            Self::Auto => return chromium_core::session_io::remove_file(dir.join(OFFLINE_SKIN_MODEL_FILE))
+                .or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }),
+            Self::Default { character, slim } => format!("default:{character}:{}", model(*slim)),
+            Self::Custom { file, slim } => format!("custom:{file}:{}", model(*slim)),
+            Self::Legacy { slim } => model(*slim).to_owned(),
+        };
+        chromium_core::session_io::write(dir.join(OFFLINE_SKIN_MODEL_FILE), format!("{text}\n"))
+    }
 }
 
-/// The offline account's cape: `CHROMIUM_OFFLINE_CAPE` (a PNG's path, from a desktop
-/// launcher), else `chromium-cape.png` beside `options.txt`; read once as
-/// `process_cape` lays it out.
-pub fn offline_cape() -> Option<&'static [u8]> {
-    static CAPE: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
-    CAPE.get_or_init(|| {
-        let path = std::env::var_os("CHROMIUM_OFFLINE_CAPE")
-            .filter(|p| !p.is_empty())
-            .map(std::path::PathBuf::from)
-            .or_else(|| offline_file(OFFLINE_CAPE_FILE))?;
-        let image = chromium_core::session_io::read(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| crate::hud::decode_bytes(&bytes).map_err(|e| e.to_string()))
-            .and_then(|(w, h, rgba)| process_cape(w, h, &rgba).ok_or("not an image".into()));
-        image
-            .inspect_err(|e| eprintln!("Chromium: no offline cape ({}): {e}", path.display()))
-            .ok()
+/// A file name in the skin or cape library: no folders, nothing hidden.
+pub fn safe_file(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name.len() <= 64
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// A library PNG decoded and laid out for a skin slot: `process_legacy_skin` for a skin,
+/// `process_cape` for a cape.
+pub fn load_library_image(path: &std::path::Path, cape: bool) -> Result<Vec<u8>, String> {
+    let bytes = chromium_core::session_io::read(path).map_err(|e| e.to_string())?;
+    let (w, h, rgba) = crate::hud::decode_bytes(&bytes).map_err(|e| e.to_string())?;
+    if cape {
+        process_cape(w, h, &rgba).ok_or_else(|| "not a cape image".into())
+    } else {
+        process_legacy_skin(w, h, &rgba).ok_or_else(|| "not a 64x64 or 64x32 skin".into())
+    }
+}
+
+/// The offline profile's skin as drawn: an atlas location and, for a picture of the
+/// player's own, its pixels to upload there.
+#[derive(Clone)]
+pub struct OfflineSkin {
+    pub location: String,
+    pub rgba: Option<std::sync::Arc<Vec<u8>>>,
+    pub slim: bool,
+}
+
+static OFFLINE_GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+type Cached<T> = std::sync::Mutex<Option<(u32, Option<T>)>>;
+static OFFLINE_SKIN: Cached<OfflineSkin> = std::sync::Mutex::new(None);
+static OFFLINE_CAPE: Cached<(String, std::sync::Arc<Vec<u8>>)> = std::sync::Mutex::new(None);
+
+/// The Wardrobe saved: the skin and cape are read again (and get new atlas locations,
+/// so the old pictures are not drawn from a stale slot).
+pub fn reload_offline() {
+    OFFLINE_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn cached<T: Clone>(cache: &Cached<T>, load: impl FnOnce(u32) -> Option<T>) -> Option<T> {
+    let generation = OFFLINE_GENERATION.load(std::sync::atomic::Ordering::Relaxed);
+    let mut slot = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((g, value)) = slot.as_ref()
+        && *g == generation
+    {
+        return value.clone();
+    }
+    let value = load(generation);
+    *slot = Some((generation, value.clone()));
+    value
+}
+
+/// The offline profile's own skin, `None` where it has none (the profile's default).
+pub fn offline_skin() -> Option<OfflineSkin> {
+    cached(&OFFLINE_SKIN, |generation| {
+        let image = |path: std::path::PathBuf, slim: bool| {
+            load_library_image(&path, false)
+                .inspect_err(|e| log::warn!("Chromium: offline skin ignored ({}): {e}", path.display()))
+                .ok()
+                .map(|rgba| OfflineSkin {
+                    location: format!("skins/offline{generation}"),
+                    rgba: Some(std::sync::Arc::new(rgba)),
+                    slim,
+                })
+        };
+        match SkinChoice::read() {
+            SkinChoice::Auto => None,
+            SkinChoice::Default { character, slim } => Some(OfflineSkin {
+                location: format!("entity/player/{}/{character}", if slim { "slim" } else { "wide" }),
+                rgba: None,
+                slim,
+            }),
+            SkinChoice::Custom { file, slim } => {
+                image(offline_dir()?.join(SKIN_LIBRARY).join(file), slim)
+            }
+            SkinChoice::Legacy { slim } => image(offline_file(OFFLINE_SKIN_FILE)?, slim),
+        }
     })
-    .as_deref()
+}
+
+/// The offline profile's cape: `CHROMIUM_OFFLINE_CAPE` (a PNG's path, from a desktop
+/// launcher), else the Wardrobe's choice; its atlas location and its 64x32 pixels as
+/// `process_cape` lays them out.
+pub fn offline_cape() -> Option<(String, std::sync::Arc<Vec<u8>>)> {
+    cached(&OFFLINE_CAPE, |generation| {
+        let path = match std::env::var_os("CHROMIUM_OFFLINE_CAPE").filter(|p| !p.is_empty()) {
+            Some(path) => std::path::PathBuf::from(path),
+            None => match offline_file(OFFLINE_CAPE_CHOICE_FILE)
+                .and_then(|p| chromium_core::session_io::read_to_string(p).ok())
+            {
+                Some(choice) => {
+                    let choice = choice.trim();
+                    if choice == "none" || !safe_file(choice) {
+                        return None;
+                    }
+                    offline_dir()?.join(CAPE_LIBRARY).join(choice)
+                }
+                None => offline_file(OFFLINE_CAPE_FILE)?,
+            },
+        };
+        load_library_image(&path, true)
+            .inspect_err(|e| log::warn!("Chromium: no offline cape ({}): {e}", path.display()))
+            .ok()
+            .map(|rgba| (format!("capes/offline{generation}"), std::sync::Arc::new(rgba)))
+    })
 }
 
 /// Where a texture download stands.

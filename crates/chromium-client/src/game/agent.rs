@@ -614,6 +614,8 @@ impl Game<'_> {
             Mode::MultiplayerWarning { check } => {
                 json!({ "mode": "multiplayer-warning", "check": check })
             }
+            Mode::Wardrobe(screen) => json!({ "mode": "wardrobe", "name": screen.name }),
+            Mode::Relays(_) => json!({ "mode": "relays" }),
         }
     }
 

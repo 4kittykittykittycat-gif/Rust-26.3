@@ -16,6 +16,8 @@ use std::{
 
 mod create_world;
 mod flat;
+pub mod relays;
+pub mod wardrobe;
 #[cfg(test)]
 mod tests;
 pub mod world_management;
@@ -130,6 +132,10 @@ pub enum Mode {
         incompatible: bool,
     },
     Multiplayer(crate::multiplayer::Screen),
+    /// The offline profile's name, skin and cape (where vanilla has Realms).
+    Wardrobe(wardrobe::Wardrobe),
+    /// The browser's WebSocket relays for Java servers (from Multiplayer).
+    Relays(relays::Relays),
     /// SafetyScreen: the warning before the first Multiplayer click, with its
     /// "Do not show this screen again" box.
     MultiplayerWarning {
@@ -857,14 +863,8 @@ impl Title {
                         true,
                         4,
                     ),
-                    b(
-                        cx - 100.0,
-                        y + 48.0,
-                        200.0,
-                        &lang::get_or("menu.online", "Minecraft Realms"),
-                        false,
-                        0,
-                    ),
+                    // Realms is Mojang's service; its place holds the Wardrobe.
+                    b(cx - 100.0, y + 48.0, 200.0, "Wardrobe", true, WARDROBE),
                     b(
                         cx - 100.0,
                         y + 96.0,
@@ -907,11 +907,6 @@ impl Title {
                     );
                     button.icon = Some((icon, 15.0));
                     buttons.push(button);
-                }
-                // The browser's offline account (name, skin, cape): the page's account
-                // switcher (crate::offline_name::open_accounts).
-                if let Some(name) = crate::offline_name::account_label() {
-                    buttons.push(b(5.0, 5.0, 120.0, &name, true, 99));
                 }
                 buttons
             }
@@ -1106,6 +1101,16 @@ impl Title {
                     ),
                 ]
             }
+            Mode::Wardrobe(screen) => screen
+                .buttons(w, h)
+                .into_iter()
+                .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
+                .collect(),
+            Mode::Relays(screen) => screen
+                .buttons(w, h)
+                .into_iter()
+                .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
+                .collect(),
             Mode::MultiplayerWarning { .. } => {
                 let lines = self.message_lines.get();
                 let y = warning_top(h, lines) + 82.0 + lines as f32 * 9.0;
@@ -1572,6 +1577,28 @@ impl Title {
                 self.started,
                 cursor,
             ),
+            Mode::Relays(screen) => {
+                screen.draw(atlas, batch);
+                self.caret.borrow_mut().draw(
+                    batch,
+                    atlas,
+                    (relays::ADD_FIELD, &screen.field, relays::ADD_MAX),
+                    screen.field_rect(w),
+                    screen.focused,
+                    self.started,
+                );
+            }
+            Mode::Wardrobe(screen) => {
+                screen.draw(atlas, batch);
+                self.caret.borrow_mut().draw(
+                    batch,
+                    atlas,
+                    (wardrobe::NAME_FIELD, &screen.name, wardrobe::NAME_MAX),
+                    wardrobe::Wardrobe::name_rect(w),
+                    screen.focused,
+                    self.started,
+                );
+            }
         }
         for b in self.buttons(w, h) {
             crate::widgets::record(&b.label, [b.x, b.y, b.w, 20.0], b.enabled);
@@ -1700,8 +1727,30 @@ impl Title {
                 Action::None
             }
             (Mode::Main, Some(2)) => Action::Quit,
-            (Mode::Main, Some(99)) => {
-                crate::offline_name::open_accounts();
+            (Mode::Main, Some(WARDROBE)) => {
+                self.mode = Mode::Wardrobe(wardrobe::Wardrobe::open());
+                Action::None
+            }
+            (Mode::Wardrobe(screen), Some(id)) => {
+                if screen.click(id) {
+                    self.mode = Mode::Main;
+                }
+                Action::None
+            }
+            (Mode::Relays(screen), Some(id)) => {
+                if screen.click(id) {
+                    self.mode = Mode::Multiplayer(crate::multiplayer::Screen::list(&self.saves));
+                }
+                Action::None
+            }
+            (Mode::Relays(screen), None) => {
+                let [fx, fy, fw, fh] = screen.field_rect(w);
+                screen.focused = crate::ui::hovered((x, y), fx, fy, fw, fh);
+                Action::None
+            }
+            (Mode::Wardrobe(screen), None) => {
+                let [fx, fy, fw, fh] = wardrobe::Wardrobe::name_rect(w);
+                screen.focused = crate::ui::hovered((x, y), fx, fy, fw, fh);
                 Action::None
             }
             (Mode::Main, Some(4)) => {
@@ -1946,6 +1995,21 @@ impl Title {
             _ => Action::None,
         }
     }
+    /// The Wardrobe takes the pictures the page added and says which added pictures its
+    /// preview needs in the atlas (`Game::store_skin`).
+    pub fn poll_wardrobe(&mut self, present: impl Fn(&str) -> bool) -> Vec<(String, Vec<u8>)> {
+        // The Multiplayer screen's Relays button.
+        if relays::take_request() && matches!(self.mode, Mode::Multiplayer(_)) {
+            self.mode = Mode::Relays(relays::Relays::open());
+        }
+        match &mut self.mode {
+            Mode::Wardrobe(screen) => {
+                screen.poll();
+                screen.textures(present)
+            }
+            _ => Vec::new(),
+        }
+    }
     /// The focused text field, its id and maximum length (copy and paste).
     pub fn focused_field(&mut self) -> Option<(crate::clipboard::FieldId, &mut String, usize)> {
         if self.rules.get_mut().is_some() {
@@ -2015,6 +2079,8 @@ impl Title {
                 .filter(|(id, _)| id == focus)
                 .map(|(_, rect)| rect),
             Mode::Multiplayer(screen) => screen.focused_box((w, h)),
+            Mode::Wardrobe(screen) if screen.focused => Some(wardrobe::Wardrobe::name_rect(w)),
+            Mode::Relays(screen) if screen.focused => Some(screen.field_rect(w)),
             _ => None,
         }
     }
@@ -2094,6 +2160,18 @@ impl Title {
             self.confirm_edit();
             return Action::None;
         }
+        // Enter adds the typed relay.
+        if let Mode::Relays(screen) = &mut self.mode {
+            screen.add();
+            return Action::None;
+        }
+        // Enter saves the Wardrobe, as Done does.
+        if let Mode::Wardrobe(screen) = &mut self.mode {
+            if screen.save() {
+                self.mode = Mode::Main;
+            }
+            return Action::None;
+        }
         if self.list_focused() {
             return self.join_selected();
         }
@@ -2126,6 +2204,12 @@ impl Title {
         }
         if let Mode::Edit { focused, .. } = &mut self.mode {
             *focused = !*focused;
+        }
+        if let Mode::Wardrobe(screen) = &mut self.mode {
+            screen.focused = !screen.focused;
+        }
+        if let Mode::Relays(screen) = &mut self.mode {
+            screen.focused = !screen.focused;
         }
         if matches!(self.mode, Mode::Select { .. }) {
             self.search_focused = !self.search_focused;
@@ -2230,6 +2314,9 @@ impl Title {
                 }
             }
             Mode::Create { .. } => self.cancel_create(),
+            Mode::Relays(_) => {
+                self.mode = Mode::Multiplayer(crate::multiplayer::Screen::list(&self.saves));
+            }
             _ => self.mode = Mode::Main,
         }
     }
@@ -2262,6 +2349,8 @@ fn wrapped(atlas: &HudAtlas, text: &str, width: f32) -> Vec<String> {
         .collect()
 }
 const SEARCH: crate::clipboard::FieldId = ("world.search", 0);
+/// The title screen's Wardrobe button (where vanilla has Realms).
+const WARDROBE: u8 = 98;
 const EDIT_NAME: crate::clipboard::FieldId = ("world.edit-name", 0);
 const WORLD_NAME: crate::clipboard::FieldId = ("world.name", 0);
 const WORLD_SEED: crate::clipboard::FieldId = ("world.seed", 0);
@@ -2289,6 +2378,12 @@ fn caret_field<'a>(
             _ => None,
         },
         Mode::Multiplayer(screen) => screen.focused_text(),
+        Mode::Wardrobe(screen) if screen.focused => {
+            Some((wardrobe::NAME_FIELD, &mut screen.name, wardrobe::NAME_MAX))
+        }
+        Mode::Relays(screen) if screen.focused => {
+            Some((relays::ADD_FIELD, &mut screen.field, relays::ADD_MAX))
+        }
         Mode::CreateFlat { flat, .. } if flat.page == flat::Page::Presets && flat.share_focused => {
             Some((FLAT_SHARE, &mut flat.share, 1230))
         }

@@ -179,106 +179,41 @@ async function open(id, typed) {
   attempt(0);
 }
 
-// ---- The Relays panel ----
+// ---- For the game's Relays screen (crates/chromium-client/src/title/relays.rs) ----
 // Whether a relay answers: its root WebSocket (the LAN signalling endpoint) opens.
+const status = new Map();
 function check(url) {
-  return new Promise(resolve => {
-    let socket;
-    try { socket = new WebSocket(url); } catch { resolve(false); return; }
-    const done = ok => { clearTimeout(timer); try { socket.close(); } catch {} resolve(ok); };
-    const timer = setTimeout(() => done(false), OPEN_TIMEOUT);
-    socket.onopen = () => done(true);
-    socket.onerror = () => done(false);
-  });
+  status.set(url, 'checking');
+  let socket;
+  try { socket = new WebSocket(url); } catch { status.set(url, 'offline'); return; }
+  const done = ok => { clearTimeout(timer); try { socket.close(); } catch {} status.set(url, ok ? 'online' : 'offline'); };
+  const timer = setTimeout(() => done(false), OPEN_TIMEOUT);
+  socket.onopen = () => done(true);
+  socket.onerror = () => done(false);
 }
-
-const STYLE = `
-#relays { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0,0,0,.65);
-  font: 600 16px "Pixelify Sans", ui-monospace, monospace; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; }
-#relays[hidden] { display: none; }
-#relays .panel { width: min(560px, 92vw); background: rgba(0,0,0,.55); border: 2px solid #000; box-shadow: 0 0 0 2px #555; padding: 16px; display: grid; gap: 12px; }
-#relays h2 { margin: 0; text-align: center; font-size: 20px; }
-#relays p { margin: 0; color: #a0a0a0; font-size: 13px; text-shadow: 1px 1px 0 #000; }
-#relays ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 45vh; overflow: auto; }
-#relays li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 6px 8px; border: 2px solid transparent; cursor: pointer; }
-#relays li.on { border-color: #fff; background: rgba(255,255,255,.08); }
-#relays .dot { width: 10px; height: 10px; background: #777; box-shadow: 0 0 0 2px #000; }
-#relays .dot.ok { background: #55ff55; } #relays .dot.bad { background: #ff5555; }
-#relays .url { overflow-wrap: anywhere; font-size: 14px; }
-#relays .state { font-size: 12px; color: #a0a0a0; }
-#relays button { font: inherit; color: #fff; text-shadow: 2px 2px 0 #3f3f3f; border: 0; padding: 6px 12px; cursor: pointer;
-  background: linear-gradient(#7d7d7d, #6b6b6b 50%, #5f5f5f); box-shadow: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.35), 0 0 0 2px #000; }
-#relays button:hover { background: linear-gradient(#8a8fb8, #7378a8 50%, #646a9c); box-shadow: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -3px 0 rgba(0,0,0,.35), 0 0 0 2px #fff; }
-#relays li button { padding: 2px 8px; font-size: 13px; }
-#relays .add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-#relays input { font: 14px ui-monospace, monospace; color: #fff; background: #000; border: 2px solid #a0a0a0; padding: 6px 8px; outline: none; }
-#relays input:focus { border-color: #fff; }
-#relays .row { display: flex; gap: 8px; justify-content: center; }
-`;
-
-let panel = null;
-function render() {
-  const list = relays(), pick = chosen();
-  const ul = panel.querySelector('ul');
-  ul.replaceChildren(...list.map(url => {
-    const li = document.createElement('li');
-    li.className = url === pick ? 'on' : '';
-    li.title = 'Use this relay';
-    li.innerHTML = '<span class="dot"></span><span class="url"></span><span class="state">checking…</span><button type="button">Remove</button>';
-    li.querySelector('.url').textContent = url;
-    li.onclick = () => { choose(url); render(); };
-    li.querySelector('button').onclick = event => {
-      event.stopPropagation();
-      const left = relays().filter(u => u !== url);
-      setList(left.length ? left : [...DEFAULT_RELAYS]);
-      render();
-    };
-    check(url).then(ok => {
-      li.querySelector('.dot').className = `dot ${ok ? 'ok' : 'bad'}`;
-      li.querySelector('.state').textContent = ok ? 'online' : 'offline';
-    });
-    return li;
-  }));
-}
-function build() {
-  const style = document.createElement('style');
-  style.textContent = STYLE;
-  document.head.append(style);
-  panel = document.createElement('div');
-  panel.id = 'relays';
-  panel.hidden = true;
-  panel.innerHTML = `<div class="panel" role="dialog" aria-label="Relays">
-    <h2>Relays</h2>
-    <p>Java servers are joined through a WebSocket relay. Click one to use it; if it is offline the others are tried.</p>
-    <ul></ul>
-    <form class="add"><input type="text" placeholder="wss://relay.example.com" spellcheck="false" autocomplete="off"><button type="submit">Add</button></form>
-    <div class="row"><button type="button" data-reset>Reset list</button><button type="button" data-done>Done</button></div>
-  </div>`;
-  const input = panel.querySelector('input');
-  panel.querySelector('form').onsubmit = event => {
-    event.preventDefault();
-    const url = clean(input.value);
-    if (!valid(url)) { input.focus(); return; }
-    const list = relays();
-    if (!list.includes(url)) setList([...list, url]);
-    choose(url);
-    input.value = '';
-    render();
-  };
-  panel.querySelector('[data-reset]').onclick = () => { setList([...DEFAULT_RELAYS]); choose(DEFAULT_RELAYS[0]); render(); };
-  panel.querySelector('[data-done]').onclick = () => { panel.hidden = true; };
-  // Keys typed here are the panel's, not the game's.
-  for (const type of ['keydown', 'keyup', 'keypress']) panel.addEventListener(type, event => event.stopPropagation());
-  panel.addEventListener('keydown', event => { if (event.key === 'Escape') panel.hidden = true; });
-  document.body.append(panel);
-}
-export function showRelays() {
-  if (!panel) build();
-  render();
-  panel.hidden = false;
-  if (document.pointerLockElement) document.exitPointerLock();
-}
-globalThis.chromiumOpenRelays = showRelays;
+// "url<TAB>status<TAB>1 if chosen" per line.
+globalThis.chromiumRelayList = () => {
+  const pick = chosen();
+  return relays().map(url => {
+    if (!status.has(url)) check(url);
+    return `${url}\t${status.get(url)}\t${url === pick ? 1 : 0}`;
+  }).join('\n');
+};
+globalThis.chromiumRelayChoose = url => { if (relays().includes(url)) choose(url); };
+globalThis.chromiumRelayAdd = text => {
+  const url = clean(text);
+  if (!valid(url)) return 'A relay address starts with wss:// or ws://';
+  const list = relays();
+  if (!list.includes(url)) setList([...list, url]);
+  choose(url);
+  check(url);
+  return '';
+};
+globalThis.chromiumRelayRemove = url => {
+  const left = relays().filter(u => u !== url);
+  setList(left.length ? left : [...DEFAULT_RELAYS]);
+};
+globalThis.chromiumRelayRecheck = () => { for (const url of relays()) check(url); };
 
 // Starts taking the engine's socket requests.
 export function attach(module, logger) {

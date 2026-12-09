@@ -688,6 +688,27 @@ pub fn chromium_peer_close(id: u32) {
     chromium_client::peer::close(id);
 }
 
+// ---- The Wardrobe's file picker (chromium_client::title::wardrobe); wardrobe.js ----
+
+/// A picture the player picked for the Wardrobe: added to the skin (or cape) library.
+/// Empty, or why it was refused.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_wardrobe_upload(cape: bool, name: &str, data: &[u8]) -> String {
+    match chromium_client::title::wardrobe::upload(cape, name, data) {
+        Ok(_) => String::new(),
+        Err(reason) => {
+            chromium_client::title::wardrobe::upload_failed(&reason);
+            reason
+        }
+    }
+}
+
+/// The page could not read the picked file.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_wardrobe_failed(reason: &str) {
+    chromium_client::title::wardrobe::upload_failed(reason);
+}
+
 // ---- Java servers through a WebSocket relay (chromium_client::relay); the page opens the
 // sockets (relay.js) and moves their bytes with these. ----
 

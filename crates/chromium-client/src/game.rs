@@ -6527,6 +6527,17 @@ impl Game<'_> {
             self.draw_options(&mut batch);
             return batch;
         }
+        // The Wardrobe's preview: added skins and capes go to atlas skin slots.
+        let wanted = match &mut self.title {
+            Some(title) => {
+                let slots = &self.skin_slots;
+                title.poll_wardrobe(|location| slots.contains(location))
+            }
+            None => Vec::new(),
+        };
+        for (location, rgba) in wanted {
+            self.store_skin(location, rgba);
+        }
         if let Some(title) = &mut self.title {
             title.poll_backup();
             if let Some(sound) = title.update_toast(self.settings.notification_display_time) {

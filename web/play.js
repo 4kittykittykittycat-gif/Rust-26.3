@@ -10,7 +10,7 @@ import * as sounds from './sounds.js';
 import * as resources from './chromium-import.js';
 import * as peer from './peer.js';
 import * as relay from './relay.js';
-import * as accounts from './accounts.js';
+import * as wardrobe from './wardrobe.js';
 
 // The page is up: its own error screen takes over from guard.js.
 window.chromiumReady = true;
@@ -74,7 +74,7 @@ loadingTimers.push(setInterval(() => {
   sky.setDawn(dawn);
   const k = Math.min(1, dawn * 1.2);
   $('.boot-card').style.setProperty('--lit', `rgb(${lerp(179, 92, k)}, ${lerp(168, 168, k)}, ${lerp(238, 63, k)})`);
-  $('#boot').style.setProperty('--progress', `${Math.round(dawn * 100)}%`);
+  $('#boot').style.setProperty('--progress-fraction', dawn.toFixed(3));
 }, 66));
 function closeLoading(fade) {
   const boot = $('#boot');
@@ -545,8 +545,6 @@ async function boot() {
   compiled.catch(() => {});
   setStage(t('readingSaves'));
   const restoreStarted = performance.now();
-  // The chosen offline account (name, skin, cape) goes into the game folder first.
-  await accounts.applyActive(log);
   await store.restoreForGame(log);
   log('HOST', `saves read in ${((performance.now() - restoreStarted) / 1000).toFixed(2)}s`);
   await sounds.exposeToGame(log).catch(error => log('WARN', `sounds not listed: ${error}`));
@@ -583,6 +581,8 @@ async function boot() {
   }
   // Java servers: the game's Multiplayer screen connects through a WebSocket relay.
   relay.attach(module, log);
+  // The Wardrobe's Add Skin / Add Cape file picker.
+  wardrobe.attach(module);
 
   // The launcher's worker count applies on start; in-game changes flow back to it.
   if (settings.workers >= 1) module.chromium_set_workers(settings.workers);

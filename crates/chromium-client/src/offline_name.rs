@@ -9,8 +9,9 @@
 //! the same offline UUID (and inventory on a friend's world) every time.
 use std::{fs, path::Path};
 
+/// The browser's name, read once and changed by the Wardrobe (`set`).
 #[cfg(target_family = "wasm")]
-static BROWSER_NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static BROWSER_NAME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 pub const FILE: &str = "chromium-player.txt";
 const KEY: &str = "name:";
@@ -48,33 +49,36 @@ pub fn load_or_create(dir: &Path) -> String {
 #[cfg(target_family = "wasm")]
 pub fn browser_name(dir: &Path) -> String {
     BROWSER_NAME
-        .get_or_init(|| load_or_create(dir))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(|| load_or_create(dir))
         .clone()
 }
 
-/// The title screen's account button label: the offline name, in the browser.
-pub fn account_label() -> Option<String> {
+/// The offline name now: what the next world or server join uses.
+pub fn current(dir: &Path) -> String {
     #[cfg(target_family = "wasm")]
     {
-        BROWSER_NAME.get().cloned()
+        browser_name(dir)
     }
     #[cfg(not(target_family = "wasm"))]
     {
-        None
+        load_or_create(dir)
     }
 }
 
-/// Opens the page's account switcher (accounts.js): name, skin and cape.
-pub fn open_accounts() {
+/// The Wardrobe's new name: kept in `dir` and used from the next join on.
+pub fn set(dir: &Path, name: &str) -> Result<(), String> {
+    if !is_valid(name) {
+        return Err(format!("{name} is not a valid player name"));
+    }
+    chromium_core::session_io::write(dir.join(FILE), format!("{KEY}{name}\n"))
+        .map_err(|e| e.to_string())?;
     #[cfg(target_family = "wasm")]
     {
-        #[wasm_bindgen::prelude::wasm_bindgen]
-        extern "C" {
-            #[wasm_bindgen(js_namespace = globalThis, js_name = chromiumOpenAccounts)]
-            fn open_accounts_page();
-        }
-        open_accounts_page();
+        *BROWSER_NAME.lock().unwrap_or_else(|e| e.into_inner()) = Some(name.to_owned());
     }
+    Ok(())
 }
 
 fn parse(text: &str) -> Option<String> {

@@ -3548,29 +3548,30 @@ impl Game<'_> {
                 resolved.push((uuid, skin));
             }
         }
-        // An offline name's cape from the launcher, where the profile has none.
+        // The offline profile's cape (the Wardrobe, or a desktop launcher), where the
+        // profile has none.
         if !capes.contains_key(&local)
-            && let Some(rgba) = chromium_client::skins::offline_cape()
+            && let Some((location, rgba)) = chromium_client::skins::offline_cape()
         {
-            const OFFLINE: &str = "capes/offline";
-            if !self.skin_slots.contains(OFFLINE) {
-                self.store_skin(OFFLINE.into(), rgba.to_vec());
+            if !self.skin_slots.contains(&location) {
+                self.store_skin(location.clone(), rgba.to_vec());
             }
-            capes.insert(local, OFFLINE.into());
+            capes.insert(local, location);
         }
-        // The offline account's own skin (the page's account switcher), where the
+        // The offline profile's own skin (the Wardrobe), where the
         // profile has none. Offline-mode servers send no skins: only this player sees it.
         if !resolved.iter().any(|(u, _)| *u == local)
-            && let Some((rgba, is_slim)) = chromium_client::skins::offline_skin()
+            && let Some(own) = chromium_client::skins::offline_skin()
         {
-            const OFFLINE: &str = "skins/offline";
-            if !self.skin_slots.contains(OFFLINE) {
-                self.store_skin(OFFLINE.into(), rgba.to_vec());
+            if let Some(rgba) = &own.rgba
+                && !self.skin_slots.contains(&own.location)
+            {
+                self.store_skin(own.location.clone(), rgba.to_vec());
             }
-            if is_slim {
+            if own.slim {
                 slim.insert(local);
             }
-            resolved.push((local, OFFLINE.into()));
+            resolved.push((local, own.location));
         }
         // PlayerInfo.getSkin: the downloaded skin and its model, else the
         // profile's default skin (DefaultPlayerSkin.get), slim or wide.

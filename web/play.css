@@ -130,13 +130,18 @@ button { -webkit-appearance: none; appearance: none; border-radius: 0; -webkit-t
 #boot .boot-card { background: none; box-shadow: none; border: 0; justify-items: center; }
 #boot .status { justify-content: center; color: #fff; }
 
-/* Chromium Rust 26.3: a plain, Eaglercraft-style loading screen (kept last to override):
-   black, "Loading..." and one outlined bar, nothing else. */
-#boot { background: #000; }
-#boot .boot-card { gap: 14px; width: min(420px, 80vw); text-shadow: none; }
-#boot .mc-loading { font: 700 22px "Pixelify Sans", ui-monospace, monospace; color: #fff; text-align: center; }
-#boot .bar { display: block; width: min(400px, 70vw); justify-self: center; height: 10px; border: 2px solid #fff; background: #000; border-radius: 0; overflow: hidden; position: relative; }
-#boot .bar > *, #boot .bar span { display: none; }
-#boot .bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--progress, 0%); background: #fff; transition: width .2s linear; }
-#boot .status { font: 600 13px "Pixelify Sans", ui-monospace, monospace; color: #aaa; }
-#boot.done { opacity: 0; transition: opacity .4s; }
+/* Chromium Rust 26.3: vanilla's LoadingOverlay (kept last to override). Mojang red, the
+   Mojang Studios logo in its two halves (the texture is 120x120 units: the top half is the
+   left of the wordmark, the bottom half the right), and the white outlined bar at 83.25%
+   of the height. The logo is the player's own game file, served at /__resources/. */
+#boot { background: #ef323d; --lw: calc(min(75vw, 100vh) * .5); --lh: calc(var(--lw) * .5); }
+#boot > :not(.mojang):not(.mojang-bar) { display: none !important; }
+#boot .mojang { position: absolute; left: 50%; top: 50%; display: flex; transform: translate(-50%, -50%); }
+#boot .mojang i { width: var(--lw); height: var(--lh); background: url("./__resources/assets/minecraft/textures/gui/title/mojangstudios.png") no-repeat;
+  background-size: var(--lw) var(--lw); }
+#boot .mojang i:first-child { background-position: calc(var(--lw) * .0625 / 120) 0; }
+#boot .mojang i:last-child { background-position: calc(var(--lw) * -.0625 / 120) calc(var(--lw) * -.5); }
+#boot .mojang-bar { position: absolute; left: calc(50% - var(--lw)); width: calc(var(--lw) * 2); top: calc(83.25% - 5px); height: 10px;
+  border: 2px solid #fff; box-sizing: border-box; }
+#boot .mojang-bar::after { content: ""; position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) * var(--progress-fraction, 0)); background: #fff; transition: width .2s linear; }
+#boot.done { opacity: 0; transition: opacity 1s; }
