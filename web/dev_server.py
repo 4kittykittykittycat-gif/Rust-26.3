@@ -117,6 +117,10 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        # Always send the file itself: rebuilt files can carry an older date than the
+        # copy the browser cached, and a date check would then keep serving the old one.
+        for name in ('If-Modified-Since', 'If-None-Match'):
+            del self.headers[name]
         if urlsplit(self.path).path == RESOURCES + '__chromium.json':
             host = (self.headers.get('Host') or '').rsplit(':', 1)[0].lower()
             if host not in LOCAL_HOSTS:
