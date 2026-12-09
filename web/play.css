@@ -124,3 +124,8 @@ button { -webkit-appearance: none; appearance: none; border-radius: 0; -webkit-t
 :root { --accent: #ffff55; }
 .boot-card { --lit: #ffffff; background: rgba(0, 0, 0, .7); font-family: "Pixelify Sans", ui-monospace, monospace; text-shadow: 2px 2px 0 #3f3f3f; }
 .bar span { background: #3a3a3a; }
+/* Straight into the game: a plain loading screen, just a bar and one line of status. */
+#boot .sky, #boot .stages, #boot .tip, #boot #elapsed { display: none; }
+#boot { background: #1e1e1e; }
+#boot .boot-card { background: none; box-shadow: none; border: 0; justify-items: center; }
+#boot .status { justify-content: center; color: #fff; }

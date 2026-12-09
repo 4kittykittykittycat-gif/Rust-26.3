@@ -1,6 +1,6 @@
 // The Chromium Rust launcher: the game's resources (the player's Chromium install, imported once),
 // engine and Minecraft version, settings (kept in OPFS by settings.js), launch logs, packs.
-// "Play" opens play.html, where the game takes the whole viewport.
+// "Play" opens the game (index.html), where the game takes the whole viewport.
 import * as store from './session-store.js';
 import * as logs from './launch-logs.js';
 import * as prefs from './settings.js';
@@ -150,7 +150,7 @@ function play() {
     // The game page needs the CPU and GPU from the first moment: the sky goes now.
     sky?.stop();
     flushLauncherLog();
-    location.href = './play.html';
+    location.href = './';
   } catch (error) { llog('ERROR', 'play failed:', error); }
 }
 
@@ -373,7 +373,7 @@ function setupImportWindow() {
     $('#imp-scan').hidden = true;
     $('#imp-pick').disabled = false;
   };
-  $('#imp-done').onclick = () => { sky?.stop(); flushLauncherLog(); location.href = './play.html'; };
+  $('#imp-done').onclick = () => { sky?.stop(); flushLauncherLog(); location.href = './'; };
 }
 
 function environmentChecks() {

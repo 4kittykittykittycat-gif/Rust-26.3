@@ -256,7 +256,7 @@ window.chromiumFailure = reason => {
 window.chromiumExit = async () => {
   if (fatal || exiting) return;
   exiting = true;
-  log('HOST', 'game quit; saving and returning to the launcher');
+  log('HOST', 'game quit; saving and restarting at the title screen');
   try { await flushSession?.(); } catch (_) {}
   await persistLog();
   location.href = './';
@@ -460,7 +460,7 @@ async function boot() {
   const settings = await settingsReady;
   // The game's resources are the player's Chromium install, imported in the launcher.
   const imported = await resources.installed();
-  if (!imported) { location.replace('./?resources=missing'); return; }
+  if (!imported) { location.replace('./launcher.html?resources=missing'); return; }
   log('HOST', `resources: Minecraft ${imported.minecraft}, ${imported.files} files, ${imported.sounds} sounds, imported ${new Date(imported.importedAt).toISOString()}`);
   // The engine fetches its two bundles by URL (resource_io/browser.rs): answered from OPFS.
   const nativeFetch = window.fetch.bind(window);
