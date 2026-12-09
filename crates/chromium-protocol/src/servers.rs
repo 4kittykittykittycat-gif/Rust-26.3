@@ -125,8 +125,8 @@ pub fn prepend(path: &Path, entry: &ServerEntry) -> std::io::Result<()> {
 fn write(path: &Path, root: &NamedTag) -> std::io::Result<()> {
     let bytes = nbt::write_named(root, nbt::Limits::default()).map_err(std::io::Error::other)?;
     let tmp = path.with_extension("dat_tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(tmp, path)
+    chromium_core::session_io::write(&tmp, bytes)?;
+    chromium_core::session_io::rename(tmp, path)
 }
 
 /// ServerAddress.parseString: `host`, `host:port` or `[v6]:port`; default 25565.

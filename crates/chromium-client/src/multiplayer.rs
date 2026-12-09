@@ -287,7 +287,7 @@ pub fn add_official_server(game_dir: &Path) -> std::io::Result<()> {
     {
         servers::prepend(&file, &ServerEntry::new(name, address))?;
     }
-    std::fs::write(marker, format!("{address}\n"))
+    chromium_core::session_io::write(marker, format!("{address}\n"))
 }
 
 /// The address of list row `index`: the saved servers, then the LAN games.
@@ -586,6 +586,11 @@ impl Screen {
                         46,
                     ),
                 ]
+                .into_iter()
+                // The browser reaches Java servers through a WebSocket relay: which one,
+                // in the page's relay list (crate::relay::open_settings).
+                .chain(cfg!(target_family = "wasm").then(|| b(5.0, 5.0, 60.0, "Relays", true, 61)))
+                .collect()
             }
             Self::Edit { address, packs, .. } => vec![
                 // ManageServerScreen's CycleButton, above Done.
@@ -1218,6 +1223,7 @@ impl Screen {
                     save_servers(&servers_file(saves), servers);
                 }
             }
+            (Self::List { .. }, Some(61)) => crate::relay::open_settings(),
             (Self::List { .. }, Some(45)) => *self = Self::list(saves),
             (Self::List { .. }, Some(46)) => return Outcome::Back,
             (
