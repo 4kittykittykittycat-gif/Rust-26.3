@@ -16,7 +16,7 @@ use chromium_client::{crash, logging};
 /// The mod API level this game serves, kept in the program for the launcher
 /// to read without running it (`chromium_mods::api_level::MARK`). `main`
 /// reads it, so the linker keeps it.
-static MOD_API_LEVEL: [u8; 27] = chromium_mods::api_level::MARK;
+static MOD_API_LEVEL: [u8; 28] = chromium_mods::api_level::MARK;
 
 #[cfg(not(target_family = "wasm"))]
 fn main() {
