@@ -30,7 +30,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 enum State {
     Waiting,
-    Open,
+    /// Open to this `host:port`: the typed address's SRV target where it has one.
+    Open(String),
     Failed(String),
 }
 
@@ -65,8 +66,11 @@ fn target(host: &str, port: u16) -> String {
 }
 
 /// Opens a connection to `host:port` through the page's relay: the game end, once the
-/// WebSocket is open. Blocks the calling (connection) thread, never the page.
-pub fn open(host: &str, port: u16, timeout: Duration) -> Result<Pipe, String> {
+/// WebSocket is open, and the endpoint it reached (`ServerNameResolver`: the address's
+/// `_minecraft._tcp` SRV target, which the page looks up, else the address itself; the
+/// handshake names it, as vanilla's does). Blocks the calling (connection) thread, never
+/// the page.
+pub fn open(host: &str, port: u16, timeout: Duration) -> Result<(Pipe, String, u16), String> {
     let (page, game) = Pipe::remote_pair();
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     lock(&BRIDGES).get_or_insert_with(HashMap::new).insert(id, page);
@@ -79,7 +83,12 @@ pub fn open(host: &str, port: u16, timeout: Duration) -> Result<Pipe, String> {
             _ => s.remove(&id),
         });
         match state {
-            Some(State::Open) => return Ok(game),
+            Some(State::Open(reached)) => {
+                let (reached_host, reached_port) =
+                    chromium_protocol::servers::parse_address(&reached)
+                        .unwrap_or_else(|| (host.to_owned(), port));
+                return Ok((game, reached_host, reached_port));
+            }
             Some(State::Failed(reason)) => {
                 close(id);
                 return Err(reason);
@@ -101,10 +110,10 @@ pub fn next_request() -> Option<(u32, String)> {
     lock(&REQUESTS).pop_front()
 }
 
-/// The page's WebSocket for `id` opened.
-pub fn opened(id: u32) {
+/// The page's WebSocket for `id` opened, to `reached` (`host:port`).
+pub fn opened(id: u32, reached: &str) {
     if let Some(state) = lock(&STATES).as_mut().and_then(|s| s.get_mut(&id)) {
-        *state = State::Open;
+        *state = State::Open(reached.to_owned());
     }
 }
 
@@ -160,8 +169,9 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(1));
         };
         assert_eq!(target, "play.example.com:25565");
-        opened(id);
-        let mut game = opener.join().unwrap().expect("opened");
+        opened(id, "mc.example.net:25681");
+        let (mut game, host, port) = opener.join().unwrap().expect("opened");
+        assert_eq!((host.as_str(), port), ("mc.example.net", 25681));
         game.write_all(b"hello").unwrap();
         assert_eq!(take(id, 1024), (b"hello".to_vec(), false));
         assert!(push(id, b"world"));

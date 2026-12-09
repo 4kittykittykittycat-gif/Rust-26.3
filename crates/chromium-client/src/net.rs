@@ -428,13 +428,15 @@ fn run(
                 target
             }
         };
-        let c = if address.starts_with(FRIEND) {
+        if address.starts_with(FRIEND) {
             // The friends relay supplies a concrete endpoint, not a Minecraft hostname.
-            Connection::connect(&host, port, Duration::from_secs(10)).map_err(|e| e.to_string())
+            let c = Connection::connect(&host, port, Duration::from_secs(10))
+                .map_err(|e| e.to_string())?;
+            (host, port, c)
         } else {
-            dial_server(&host, port, Duration::from_secs(10))
-        }?;
-        (host, port, c)
+            let (c, host, port) = dial_server(&host, port, Duration::from_secs(10))?;
+            (host, port, c)
+        }
     };
     *shared_counters.lock().unwrap() = Some(c.reader.counters.clone());
     let e = |e: chromium_protocol::Error| e.to_string();
@@ -824,16 +826,24 @@ pub fn load_language(resources: &std::path::Path) -> Language {
         .unwrap_or_default()
 }
 
-/// A connection to a Java server: TCP natively; in a browser, which has no TCP, a
-/// WebSocket relay the page opens (`crate::relay`).
-fn dial_server(host: &str, port: u16, timeout: Duration) -> Result<Connection, String> {
+/// A connection to a Java server, and the host and port its handshake names: TCP
+/// natively; in a browser, which has no TCP, a WebSocket relay the page opens
+/// (`crate::relay`), which reports the SRV target it reached.
+fn dial_server(
+    host: &str,
+    port: u16,
+    timeout: Duration,
+) -> Result<(Connection, String, u16), String> {
     #[cfg(target_family = "wasm")]
     {
-        crate::relay::open(host, port, timeout).map(Connection::local)
+        crate::relay::open(host, port, timeout)
+            .map(|(pipe, host, port)| (Connection::local(pipe), host, port))
     }
     #[cfg(not(target_family = "wasm"))]
     {
-        Connection::connect_server(host, port, timeout).map_err(|e| e.to_string())
+        Connection::connect_server(host, port, timeout)
+            .map(|c| (c, host.to_owned(), port))
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -842,7 +852,7 @@ fn dial_server(host: &str, port: u16, timeout: Duration) -> Result<Connection, S
 pub fn ping(address: &str, timeout: Duration) -> Result<(serde_json::Value, u128), String> {
     use chromium_protocol::packets::status;
     let (host, port) = parse_address(address).ok_or("Invalid address")?;
-    let mut c = dial_server(&host, port, timeout)?;
+    let (mut c, host, port) = dial_server(&host, port, timeout)?;
     c.reader
         .set_read_timeout(Some(timeout))
         .map_err(|e| e.to_string())?;

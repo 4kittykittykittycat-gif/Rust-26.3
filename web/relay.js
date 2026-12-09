@@ -61,8 +61,48 @@ function order() {
   return [first, ...relays().filter(url => url !== first)];
 }
 
+// ---- ServerNameResolver: an address's _minecraft._tcp SRV record ----
+// The relay connects where it is told, so the page resolves what the game would: a
+// hostname on the default port may name another host and port in DNS (DNS over HTTPS).
+const DOH = [
+  name => fetch(`https://dns.google/resolve?name=${encodeURIComponent(name)}&type=SRV`),
+  name => fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=SRV`, {headers: {accept: 'application/dns-json'}}),
+];
+function splitTarget(target) {
+  const v6 = target.match(/^\[(.+)\]:(\d+)$/);
+  if (v6) return [v6[1], Number(v6[2])];
+  const at = target.lastIndexOf(':');
+  return [target.slice(0, at), Number(target.slice(at + 1))];
+}
+const joinTarget = (host, port) => (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`);
+async function resolveSrv(target) {
+  const [host, port] = splitTarget(target);
+  // Vanilla looks the record up only for a name on the default port.
+  if (port !== 25565 || /^[\d.]+$/.test(host) || host.includes(':') || !host.includes('.')) return target;
+  for (const query of DOH) {
+    try {
+      const response = await Promise.race([
+        query(`_minecraft._tcp.${host}`),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
+      ]);
+      if (!response.ok) continue;
+      const answers = ((await response.json()).Answer ?? [])
+        .map(a => String(a.data).trim().split(/\s+/))
+        .filter(parts => parts.length === 4)
+        .map(([priority, weight, srvPort, srvHost]) => ({priority: +priority, weight: +weight, port: +srvPort, host: srvHost.replace(/\.$/, '')}))
+        .filter(a => a.host && a.port > 0 && a.port < 65536);
+      if (!answers.length) return target;
+      answers.sort((a, b) => a.priority - b.priority || b.weight - a.weight);
+      return joinTarget(answers[0].host, answers[0].port);
+    } catch {}
+  }
+  return target;
+}
+
 // One socket for engine connection `id`, trying relays in turn until one opens.
-function open(id, target) {
+async function open(id, typed) {
+  const target = await resolveSrv(typed);
+  if (target !== typed) log('HOST', `relay ${id}: ${typed} is at ${target} (SRV record)`);
   const candidates = order();
   const failures = [];
   const attempt = index => {
@@ -95,7 +135,7 @@ function open(id, target) {
       isOpen = true;
       if (relay !== chosen()) choose(relay);
       log('HOST', `relay ${id}: connected to ${target} through ${relay}`);
-      engine.chromium_relay_opened(id);
+      engine.chromium_relay_opened(id, target);
       pump = setInterval(() => {
         while (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < HIGH_WATER) {
           const bytes = engine.chromium_relay_take(id, CHUNK);

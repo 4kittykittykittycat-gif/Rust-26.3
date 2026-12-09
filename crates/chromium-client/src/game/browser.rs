@@ -697,10 +697,10 @@ pub fn chromium_relay_next() -> Option<String> {
     chromium_client::relay::next_request().map(|(id, target)| format!("{id} {target}"))
 }
 
-/// The relay socket opened.
+/// The relay socket opened, to `reached` (`host:port`, after the page's SRV lookup).
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn chromium_relay_opened(id: u32) {
-    chromium_client::relay::opened(id);
+pub fn chromium_relay_opened(id: u32, reached: &str) {
+    chromium_client::relay::opened(id, reached);
 }
 
 /// The relay socket could not open (or closed before it did).
