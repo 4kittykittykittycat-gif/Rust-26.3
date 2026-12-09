@@ -399,7 +399,8 @@ impl super::Adapter {
             max_storage_block_size != 0,
         );
         downlevel_flags.set(wgt::DownlevelFlags::INDIRECT_EXECUTION, indirect_execution);
-        downlevel_flags.set(wgt::DownlevelFlags::BASE_VERTEX, supported((3, 2), (3, 2)));
+        // Base vertex is emulated where GL lacks it (see `PrivateCapabilities::BASE_VERTEX`).
+        downlevel_flags.set(wgt::DownlevelFlags::BASE_VERTEX, true);
         downlevel_flags.set(
             wgt::DownlevelFlags::INDEPENDENT_BLEND,
             supported((3, 2), (4, 0)) || extensions.contains("GL_EXT_draw_buffers_indexed"),
@@ -691,6 +692,10 @@ impl super::Adapter {
             wgt::GlDebugFns::Disabled => false,
         };
         private_caps.set(super::PrivateCapabilities::DEBUG_FNS, debug_fns_enabled);
+        private_caps.set(
+            super::PrivateCapabilities::BASE_VERTEX,
+            supported((3, 2), (3, 2)),
+        );
         private_caps.set(
             super::PrivateCapabilities::INVALIDATE_FRAMEBUFFER,
             supported((3, 0), (4, 3)),

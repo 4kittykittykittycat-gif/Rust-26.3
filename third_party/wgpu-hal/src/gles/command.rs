@@ -34,6 +34,7 @@ pub(super) struct State {
     instance_vbuf_mask: usize,
     dirty_vbuf_mask: usize,
     active_first_instance: u32,
+    active_base_vertex: i32,
     first_instance_location: Option<glow::UniformLocation>,
     immediates_descs: ArrayVec<super::ImmediateDesc, { super::MAX_IMMEDIATES_COMMANDS }>,
     // The current state of the immediate data block.
@@ -64,6 +65,7 @@ impl Default for State {
             instance_vbuf_mask: Default::default(),
             dirty_vbuf_mask: Default::default(),
             active_first_instance: Default::default(),
+            active_base_vertex: Default::default(),
             first_instance_location: Default::default(),
             immediates_descs: Default::default(),
             current_immediates_data: [0; super::MAX_IMMEDIATES],
@@ -131,7 +133,7 @@ impl super::CommandEncoder {
         }
     }
 
-    fn rebind_vertex_data(&mut self, first_instance: u32) {
+    fn rebind_vertex_data(&mut self, first_instance: u32, base_vertex: i32) {
         if self
             .private_caps
             .contains(super::PrivateCapabilities::VERTEX_BUFFER_LAYOUT)
@@ -145,16 +147,18 @@ impl super::CommandEncoder {
                     // Not all dirty bindings are necessarily filled. Some may be unused.
                     (_, _) => continue,
                 };
-                let instance_offset = match buffer_desc.step {
-                    wgt::VertexStepMode::Vertex => 0,
-                    wgt::VertexStepMode::Instance => first_instance * buffer_desc.stride,
+                let step_offset = match buffer_desc.step {
+                    wgt::VertexStepMode::Vertex => base_vertex as i64 * buffer_desc.stride as i64,
+                    wgt::VertexStepMode::Instance => {
+                        first_instance as i64 * buffer_desc.stride as i64
+                    }
                 };
 
                 self.cmd_buffer.commands.push(C::SetVertexBuffer {
                     index: index as u32,
                     buffer: super::BufferBinding {
                         raw: vb.raw,
-                        offset: vb.offset + instance_offset as wgt::BufferAddress,
+                        offset: (vb.offset as i64 + step_offset) as wgt::BufferAddress,
                     },
                     buffer_desc,
                 });
@@ -175,8 +179,15 @@ impl super::CommandEncoder {
 
                 let mut attribute_desc = attribute.clone();
                 attribute_desc.offset += vb.offset as u32;
-                if buffer_desc.step == wgt::VertexStepMode::Instance {
-                    attribute_desc.offset += buffer_desc.stride * first_instance;
+                match buffer_desc.step {
+                    wgt::VertexStepMode::Instance => {
+                        attribute_desc.offset += buffer_desc.stride * first_instance;
+                    }
+                    wgt::VertexStepMode::Vertex => {
+                        attribute_desc.offset = (attribute_desc.offset as i64
+                            + base_vertex as i64 * buffer_desc.stride as i64)
+                            as u32;
+                    }
                 }
 
                 self.cmd_buffer.commands.push(C::SetVertexAttribute {
@@ -207,7 +218,23 @@ impl super::CommandEncoder {
         }
     }
 
-    fn prepare_draw(&mut self, first_instance: u32) {
+    /// Prepares the vertex bindings for a draw and returns the base vertex the draw call
+    /// itself passes on: zero where it is emulated by offsetting the per-vertex buffers.
+    fn prepare_draw(&mut self, first_instance: u32, base_vertex: i32) -> i32 {
+        let emulated_base_vertex = if self
+            .private_caps
+            .contains(super::PrivateCapabilities::BASE_VERTEX)
+        {
+            0
+        } else {
+            base_vertex
+        };
+        if emulated_base_vertex != self.state.active_base_vertex {
+            // rebind all per-vertex buffers on base-vertex change
+            self.state.dirty_vbuf_mask |= !self.state.instance_vbuf_mask
+                & ((1usize << crate::MAX_VERTEX_BUFFERS) - 1);
+            self.state.active_base_vertex = emulated_base_vertex;
+        }
         // If we support fully featured instancing, we want to bind everything as normal
         // and let the draw call sort it out.
         let emulated_first_instance_value = if self
@@ -225,8 +252,9 @@ impl super::CommandEncoder {
             self.state.active_first_instance = emulated_first_instance_value;
         }
         if self.state.dirty_vbuf_mask != 0 {
-            self.rebind_vertex_data(emulated_first_instance_value);
+            self.rebind_vertex_data(emulated_first_instance_value, emulated_base_vertex);
         }
+        base_vertex - emulated_base_vertex
     }
 
     fn set_pipeline_inner(&mut self, inner: &super::PipelineInner) {
@@ -717,6 +745,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         self.state.instance_vbuf_mask = 0;
         self.state.dirty_vbuf_mask = 0;
         self.state.active_first_instance = 0;
+        self.state.active_base_vertex = 0;
         self.state.color_targets.clear();
         for vat in &self.state.vertex_attributes {
             self.cmd_buffer
@@ -1079,7 +1108,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         first_instance: u32,
         instance_count: u32,
     ) {
-        self.prepare_draw(first_instance);
+        self.prepare_draw(first_instance, 0);
         #[allow(
             clippy::clone_on_copy,
             reason = "False positive when cloning glow::UniformLocation"
@@ -1101,7 +1130,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         first_instance: u32,
         instance_count: u32,
     ) {
-        self.prepare_draw(first_instance);
+        let base_vertex = self.prepare_draw(first_instance, base_vertex);
         let (index_size, index_type) = match self.state.index_format {
             wgt::IndexFormat::Uint16 => (2, glow::UNSIGNED_SHORT),
             wgt::IndexFormat::Uint32 => (4, glow::UNSIGNED_INT),
@@ -1136,7 +1165,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         offset: wgt::BufferAddress,
         draw_count: u32,
     ) {
-        self.prepare_draw(0);
+        self.prepare_draw(0, 0);
         for draw in 0..draw_count as wgt::BufferAddress {
             let indirect_offset =
                 offset + draw * size_of::<wgt::DrawIndirectArgs>() as wgt::BufferAddress;
@@ -1158,7 +1187,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         offset: wgt::BufferAddress,
         draw_count: u32,
     ) {
-        self.prepare_draw(0);
+        self.prepare_draw(0, 0);
         let index_type = match self.state.index_format {
             wgt::IndexFormat::Uint16 => glow::UNSIGNED_SHORT,
             wgt::IndexFormat::Uint32 => glow::UNSIGNED_INT,

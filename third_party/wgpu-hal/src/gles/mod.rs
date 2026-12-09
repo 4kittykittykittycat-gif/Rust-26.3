@@ -249,6 +249,10 @@ bitflags::bitflags! {
         /// `GL_ARB_shader_image_load_store`; GLES needs `GL_NV_image_formats`
         /// (which itself depends on `GL_EXT_texture_norm16`).
         const TEXTURE_FORMAT_NORM16_STORAGE = 1 << 20;
+        /// Supports `glDrawElementsInstancedBaseVertex` (GL 3.2, GLES 3.2; never WebGL 2).
+        /// Without it, a non-zero `base_vertex` is emulated by offsetting the per-vertex
+        /// buffers' bindings, as the first instance is for per-instance ones.
+        const BASE_VERTEX = 1 << 21;
     }
 }
 
