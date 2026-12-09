@@ -836,7 +836,7 @@ impl wgpu::rwh::HasDisplayHandle for WindowDisplay {
 fn backend_order(api: GraphicsApi, os: &str, wgpu_backend: bool) -> Vec<wgpu::Backends> {
     use wgpu::Backends;
     if cfg!(target_family = "wasm") {
-        return vec![Backends::BROWSER_WEBGPU];
+        return vec![Backends::BROWSER_WEBGPU, Backends::GL];
     }
     if os == "macos" || wgpu_backend {
         return vec![Backends::default()];
@@ -854,7 +854,9 @@ fn backends_name(backends: wgpu::Backends) -> &'static str {
     match backends {
         wgpu::Backends::VULKAN => "Vulkan",
         wgpu::Backends::DX12 => "DirectX 12",
+        wgpu::Backends::GL if cfg!(target_family = "wasm") => "WebGL2",
         wgpu::Backends::GL => "OpenGL",
+        wgpu::Backends::BROWSER_WEBGPU => "WebGPU",
         _ => "graphics",
     }
 }
@@ -951,6 +953,22 @@ async fn open_device(
             log::warn!("Chromium renderer: trying {name} ({})", failures.join("; "));
         }
         let instance = wgpu::Instance::new(instance_descriptor(backends, Some(window)));
+        // In the browser a canvas takes one kind of context for good: ask WebGPU for an
+        // adapter before its surface claims the canvas, so WebGL2 can still have it.
+        if cfg!(target_family = "wasm") && backends == wgpu::Backends::BROWSER_WEBGPU {
+            if let Err(e) = instance
+                .request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::HighPerformance,
+                    compatible_surface: None,
+                    force_fallback_adapter: false,
+                    ..Default::default()
+                })
+                .await
+            {
+                failures.push(format!("{name}: {e}"));
+                continue;
+            }
+        }
         let surface = if offscreen {
             None
         } else {

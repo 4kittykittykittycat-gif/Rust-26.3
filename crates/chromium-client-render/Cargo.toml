@@ -73,7 +73,9 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 wgpu = { version = "30.0.1", default-features = false, features = ["parking_lot", "vulkan", "metal"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-wgpu = { version = "30.0.1", default-features = false, features = ["webgpu"] }
+# WebGPU first; WebGL2 where the browser offers no WebGPU adapter (Linux Chrome without
+# flags, many Chromebooks), the browser's counterpart of the native OpenGL fallback.
+wgpu = { version = "30.0.1", default-features = false, features = ["webgpu", "webgl"] }
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 wasm-bindgen = "0.2"

@@ -379,7 +379,7 @@ function setupImportWindow() {
 function environmentChecks() {
   const checks = [
     [crossOriginIsolated, 'checkIsolation'],
-    [!!navigator.gpu, 'checkGpu'],
+    [!!navigator.gpu || !!document.createElement('canvas').getContext('webgl2'), 'checkGpu'],
     [store.opfsSupported(), 'checkOpfs'],
   ];
   const failed = checks.filter(([ok]) => !ok);

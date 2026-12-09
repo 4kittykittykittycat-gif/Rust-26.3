@@ -497,7 +497,6 @@ async function boot() {
     return nativeFetch(input, init);
   };
   if (!crossOriginIsolated) throw new Error(t('errIsolation'));
-  if (!navigator.gpu) throw new Error(t('errGpu'));
   if (!store.opfsSupported()) throw new Error(t('errOpfs'));
 
   // One game per browser: two would write the same OPFS files.
