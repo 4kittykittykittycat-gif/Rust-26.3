@@ -454,12 +454,35 @@ setInterval(() => {
   log('HEALTH', health);
 }, 10000);
 
+// ---- First run: the local server hands over the game files, no folder picking ----
+async function autoImport() {
+  const source = new URL('./__resources/', location.href);
+  try {
+    const head = await fetch(new URL('__chromium.json', source), {cache: 'no-store'});
+    if (!head.ok) return null;
+    setStage('Setting up the game files (first run only)…');
+    const tree = await resources.fromNetwork(source.href, line => log('IMPORT', line));
+    const {dir} = await resources.locate(tree, line => log('IMPORT', line));
+    if (!dir) return null;
+    await resources.importFrom(dir, {
+      sounds: true,
+      log: line => log('IMPORT', line),
+      onProgress: (done, total) => setStage(`Setting up the game files (first run only)… ${Math.round(100 * done / Math.max(total, 1))}%`),
+    });
+    return await resources.installed();
+  } catch (error) {
+    log('WARN', `automatic import failed: ${error.message}`);
+    return null;
+  }
+}
+
 // ---- Boot ----
 async function boot() {
   log('HOST', navigator.userAgent, `isolated=${crossOriginIsolated} webgpu=${!!navigator.gpu}`);
   const settings = await settingsReady;
   // The game's resources are the player's Chromium install, imported in the launcher.
   const imported = await resources.installed();
+  if (!imported) imported = await autoImport();
   if (!imported) { location.replace('./launcher.html?resources=missing'); return; }
   log('HOST', `resources: Minecraft ${imported.minecraft}, ${imported.files} files, ${imported.sounds} sounds, imported ${new Date(imported.importedAt).toISOString()}`);
   // The engine fetches its two bundles by URL (resource_io/browser.rs): answered from OPFS.

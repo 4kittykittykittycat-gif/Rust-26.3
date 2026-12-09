@@ -7,6 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
+import json
 import os
 import socket
 import threading
@@ -22,6 +23,37 @@ LOG_LOCK = threading.Lock()
 # (%6Cogs, LOGS on Windows, //logs) gets around it.
 PRIVATE_DIRS = (LOG_ROOT, WEB_ROOT / '.cache')
 PRIVATE_SUFFIXES = ('.log', '.py', '.ps1')
+# The prepared 26.3 game folder (the one with horizon-resources.json), handed to the page at
+# /__resources/ so it imports by itself: no folder picking. CHROMIUM_GAME_DIR picks it;
+# otherwise ./game beside this file, else the newest build the desktop launcher prepared.
+def find_game_dir():
+    given = os.environ.get('CHROMIUM_GAME_DIR')
+    candidates = [Path(given).expanduser()] if given else []
+    candidates.append(WEB_ROOT / 'game')
+    for base in ('~/.local/share/horizon-launcher', '~/Library/Application Support/horizon-launcher',
+                 os.path.join(os.environ.get('APPDATA', ''), 'horizon-launcher')):
+        root = Path(base).expanduser() / 'versions'
+        if root.is_dir():
+            builds = sorted(root.glob('*/.local/horizon-client/26.3'), key=lambda p: p.stat().st_mtime, reverse=True)
+            candidates.extend(builds)
+    for c in candidates:
+        if (c / 'horizon-resources.json').is_file():
+            return c.resolve()
+    return None
+
+
+GAME_DIR = find_game_dir()
+RESOURCES = '/__resources/'
+
+
+def game_file_list():
+    files = []
+    for f in GAME_DIR.rglob('*'):
+        if f.is_file():
+            files.append([f.relative_to(GAME_DIR).as_posix(), f.stat().st_size])
+    return json.dumps(files).encode()
+
+
 # The address to listen on: this computer only, unless CHROMIUM_HOST says otherwise
 # (0.0.0.0 shares it on the local network, for trying it from other devices).
 BIND = os.environ.get('CHROMIUM_HOST', '127.0.0.1')
@@ -82,6 +114,19 @@ class Handler(SimpleHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        if urlsplit(self.path).path == RESOURCES + '__chromium.json':
+            host = (self.headers.get('Host') or '').rsplit(':', 1)[0].lower()
+            if host not in LOCAL_HOSTS:
+                return self.send_error(421, 'Unknown host')
+            if GAME_DIR is None:
+                return self.send_error(404, 'No game folder')
+            body = game_file_list()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if not self._refused():
             super().do_GET()
 
@@ -90,6 +135,12 @@ class Handler(SimpleHTTPRequestHandler):
             super().do_HEAD()
 
     def translate_path(self, path):
+        url_path = unquote(urlsplit(path).path)
+        if url_path.startswith(RESOURCES):
+            if GAME_DIR is None:
+                return str(WEB_ROOT / '.missing')
+            target = (GAME_DIR / url_path[len(RESOURCES):]).resolve()
+            return str(target) if target.is_relative_to(GAME_DIR) else str(WEB_ROOT / '.missing')
         target = (WEB_ROOT / unquote(urlsplit(path).path).lstrip('/')).resolve()
         if not target.is_relative_to(WEB_ROOT):
             return str(WEB_ROOT / '.missing')
@@ -137,6 +188,7 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', '8766'))
     server = ThreadingHTTPServer((BIND, port), partial(Handler, directory=str(WEB_ROOT)))
+    print(f'Game files: {GAME_DIR}' if GAME_DIR else 'Game files: none found (put the prepared 26.3 folder at ./game or set CHROMIUM_GAME_DIR)', flush=True)
     for name in sorted(LOCAL_HOSTS):
         print(f'Chromium Rust: http://{name}:{port}/', flush=True)
     server.serve_forever()
