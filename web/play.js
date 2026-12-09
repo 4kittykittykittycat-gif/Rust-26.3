@@ -9,6 +9,7 @@ import {analyze} from './journal.js';
 import * as sounds from './sounds.js';
 import * as resources from './chromium-import.js';
 import * as peer from './peer.js';
+import * as relay from './relay.js';
 
 // The page is up: its own error screen takes over from guard.js.
 window.chromiumReady = true;
@@ -72,6 +73,7 @@ loadingTimers.push(setInterval(() => {
   sky.setDawn(dawn);
   const k = Math.min(1, dawn * 1.2);
   $('.boot-card').style.setProperty('--lit', `rgb(${lerp(179, 92, k)}, ${lerp(168, 168, k)}, ${lerp(238, 63, k)})`);
+  $('#boot').style.setProperty('--progress', `${Math.round(dawn * 100)}%`);
 }, 66));
 function closeLoading(fade) {
   const boot = $('#boot');
@@ -197,7 +199,18 @@ const ENGINE_TEXT = {
   'Leave the world first to join another one.': 'peerLeaveFirst',
 };
 const shown = message => (ENGINE_TEXT[message] ? t(ENGINE_TEXT[message]) : message);
-window.chromiumStage = message => { setStage(shown(message)); log('STAGE', message); };
+// One loading screen from start to title: it stays up over the engine's own loading screen
+// until the game reports it is ready.
+const READY_STAGE = 'The game is ready: a world can be created or opened.';
+let gameReady = false;
+window.chromiumStage = message => {
+  setStage(shown(message));
+  log('STAGE', message);
+  if (message === READY_STAGE) {
+    gameReady = true;
+    if (frames > 0 && !$('#boot').hidden) closeLoading(true);
+  }
+};
 // Frame times of the last health window, for its FPS and spikes.
 let lastFrameAt = 0, frameGaps = [];
 window.chromiumFrame = () => {
@@ -205,7 +218,9 @@ window.chromiumFrame = () => {
   if (lastFrameAt && frameGaps.length < 20000) frameGaps.push(now - lastFrameAt);
   lastFrameAt = now;
   if (frames++ === 0) {
-    closeLoading(true);
+    // Normally the ready stage closes it; this is the fallback if that never comes.
+    if (gameReady) closeLoading(true);
+    else setTimeout(() => { if (!$('#boot').hidden) closeLoading(true); }, 30000);
     const bootMs = performance.now() - started;
     settingsReady.then(() => prefs.load()).then(latest => prefs.save({...latest, bootMs}));
     log('HOST', `first frame after ${(bootMs / 1000).toFixed(1)}s`);
@@ -563,6 +578,8 @@ async function boot() {
     peer.attach(module, log);
     setupPeer();
   }
+  // Java servers: the game's Multiplayer screen connects through a WebSocket relay.
+  relay.attach(module, log);
 
   // The launcher's worker count applies on start; in-game changes flow back to it.
   if (settings.workers >= 1) module.chromium_set_workers(settings.workers);

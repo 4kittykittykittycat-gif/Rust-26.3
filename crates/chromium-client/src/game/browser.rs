@@ -688,6 +688,47 @@ pub fn chromium_peer_close(id: u32) {
     chromium_client::peer::close(id);
 }
 
+// ---- Java servers through a WebSocket relay (chromium_client::relay); the page opens the
+// sockets (relay.js) and moves their bytes with these. ----
+
+/// The next relay socket the page should open, as `"<id> <host>:<port>"`.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_relay_next() -> Option<String> {
+    chromium_client::relay::next_request().map(|(id, target)| format!("{id} {target}"))
+}
+
+/// The relay socket opened.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_relay_opened(id: u32) {
+    chromium_client::relay::opened(id);
+}
+
+/// The relay socket could not open (or closed before it did).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_relay_failed(id: u32, reason: &str) {
+    chromium_client::relay::failed(id, reason);
+}
+
+/// Bytes from the relay socket; false once the connection closed.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_relay_push(id: u32, data: &[u8]) -> bool {
+    chromium_client::relay::push(id, data)
+}
+
+/// Up to `max` bytes for the relay socket (maybe none), or nothing once the connection
+/// closed with nothing left.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_relay_take(id: u32, max: u32) -> Option<Vec<u8>> {
+    let (bytes, closed) = chromium_client::relay::take(id, max as usize);
+    (!closed || !bytes.is_empty()).then_some(bytes)
+}
+
+/// The relay socket closed.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_relay_close(id: u32) {
+    chromium_client::relay::close(id);
+}
+
 /// Updates the worker thread count (`1..=8`) live from the host UI.
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn chromium_set_workers(workers: u32) {

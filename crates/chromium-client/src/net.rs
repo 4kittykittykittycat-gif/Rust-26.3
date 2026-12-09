@@ -384,7 +384,7 @@ fn status(send: &Sender<Event>, text: &str) {
 }
 
 /// Shown when an online-mode server asks a client without an account to authenticate.
-pub const NOT_SIGNED_IN: &str = "This server is in online mode. Sign in with your Microsoft account in the Chromium launcher to join it.";
+pub const NOT_SIGNED_IN: &str = "This server is in online mode: it only lets in Microsoft accounts, which this browser version cannot sign in with yet. Offline-mode servers work.";
 
 /// A translation, or the key itself (Language.getOrDefault).
 fn tr(lang: &Language, key: &str) -> String {
@@ -430,11 +430,10 @@ fn run(
         };
         let c = if address.starts_with(FRIEND) {
             // The friends relay supplies a concrete endpoint, not a Minecraft hostname.
-            Connection::connect(&host, port, Duration::from_secs(10))
+            Connection::connect(&host, port, Duration::from_secs(10)).map_err(|e| e.to_string())
         } else {
-            Connection::connect_server(&host, port, Duration::from_secs(10))
-        }
-        .map_err(|e| e.to_string())?;
+            dial_server(&host, port, Duration::from_secs(10))
+        }?;
         (host, port, c)
     };
     *shared_counters.lock().unwrap() = Some(c.reader.counters.clone());
@@ -825,12 +824,25 @@ pub fn load_language(resources: &std::path::Path) -> Language {
         .unwrap_or_default()
 }
 
+/// A connection to a Java server: TCP natively; in a browser, which has no TCP, a
+/// WebSocket relay the page opens (`crate::relay`).
+fn dial_server(host: &str, port: u16, timeout: Duration) -> Result<Connection, String> {
+    #[cfg(target_family = "wasm")]
+    {
+        crate::relay::open(host, port, timeout).map(Connection::local)
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        Connection::connect_server(host, port, timeout).map_err(|e| e.to_string())
+    }
+}
+
 /// Ask a server for its status (ServerStatusPinger): MOTD, players and the
 /// round trip time in milliseconds.
 pub fn ping(address: &str, timeout: Duration) -> Result<(serde_json::Value, u128), String> {
     use chromium_protocol::packets::status;
     let (host, port) = parse_address(address).ok_or("Invalid address")?;
-    let mut c = Connection::connect_server(&host, port, timeout).map_err(|e| e.to_string())?;
+    let mut c = dial_server(&host, port, timeout)?;
     c.reader
         .set_read_timeout(Some(timeout))
         .map_err(|e| e.to_string())?;
