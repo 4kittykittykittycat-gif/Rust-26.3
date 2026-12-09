@@ -42,6 +42,20 @@ function writeText(path, text) {
   return call('put', {path, buffer}, [buffer]);
 }
 
+/** A file in the game folder: its bytes, or null. */
+export function getFile(path) {
+  return call('get', {path});
+}
+/** Writes a file in the game folder. */
+export function putFile(path, bytes) {
+  const buffer = bytes instanceof ArrayBuffer ? bytes : bytes.slice().buffer;
+  return call('put', {path, buffer}, [buffer]);
+}
+/** Deletes a file in the game folder (nothing if it is not there). */
+export function removeFile(path) {
+  return call('remove', {path}).catch(() => {});
+}
+
 /** Deletes an imported pack from `resourcepacks/` or `shaderpacks/`. */
 export function removePack(folder, name) {
   if (!['resourcepacks', 'shaderpacks'].includes(folder) || !name || name.includes('/') || name === '.' || name === '..') throw new Error('invalid pack');

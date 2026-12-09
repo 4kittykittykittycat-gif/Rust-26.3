@@ -9,8 +9,9 @@
 const DEFAULT_RELAYS = [
   'wss://relay.rohita.workers.dev',
   'wss://eagler-minecraft-relay.u2471966200.workers.dev',
-  'ws://localhost:8787',
 ];
+// Earlier builds listed a relay on this computer; it is not offered any more.
+const RETIRED = ['ws://localhost:8787'];
 const LIST_KEY = 'chromium-relays';
 const CHOSEN_KEY = 'chromium-relay';
 // What a socket may hold unsent before the page stops taking more from the game.
@@ -32,7 +33,8 @@ function store(key, value) {
 }
 export function relays() {
   const list = load(LIST_KEY, null);
-  return Array.isArray(list) && list.length ? list.filter(valid) : [...DEFAULT_RELAYS];
+  const kept = Array.isArray(list) ? list.filter(url => valid(url) && !RETIRED.includes(url)) : [];
+  return kept.length ? kept : [...DEFAULT_RELAYS];
 }
 function chosen() {
   const list = relays();
@@ -111,8 +113,16 @@ function open(id, target) {
       clearTimeout(timer);
       const why = event.reason || (event.code === 1006 ? 'could not be reached' : `code ${event.code}`);
       if (isOpen) {
-        engine.chromium_relay_close(id);
-        log('HOST', `relay ${id}: closed (${why})`);
+        // The relay says why it closed; the game shows it instead of a bare
+        // "closed by the server".
+        const host = relay.replace(/^wss?:\/\//, '');
+        const told = event.reason === 'target closed' ? `the server ended the connection (relay ${host})`
+          : event.reason === 'target socket failed' || event.reason === 'target read failed' || event.reason === 'target write failed'
+            ? `the relay lost its connection to the server (${host})`
+            : event.reason ? `${event.reason} (relay ${host})`
+            : event.code === 1000 ? '' : `the relay connection dropped, code ${event.code} (${host})`;
+        engine.chromium_relay_close(id, told);
+        log('HOST', `relay ${id}: closed, code ${event.code} ${JSON.stringify(event.reason)} (${relay})`);
       } else if (!gaveUp) {
         gaveUp = true;
         // The relay answered but refused this server: another relay will not do better.

@@ -36,6 +36,8 @@ fn pipe_lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 struct Channel {
     state: Mutex<(std::collections::VecDeque<u8>, bool)>,
     ready: Condvar,
+    /// Why the carrier closed it, when it knows (a relay's close reason).
+    reason: Mutex<Option<String>>,
 }
 impl Channel {
     fn close(&self) {
@@ -107,6 +109,16 @@ impl Pipe {
         state.0.extend(data);
         self.end.outgoing.ready.notify_all();
         true
+    }
+    /// [`Self::shutdown`], telling the other end why: its reads then fail with `reason`
+    /// instead of a bare end of stream.
+    pub fn shutdown_with(&self, reason: &str) {
+        *pipe_lock(&self.end.outgoing.reason) = Some(reason.to_owned());
+        self.shutdown();
+    }
+    /// Why the other end closed this pipe, if it said ([`Self::shutdown_with`]).
+    pub fn close_reason(&self) -> Option<String> {
+        pipe_lock(&self.end.incoming.reason).clone()
     }
     /// Close both directions: reads at either end then see the end of the stream.
     pub fn shutdown(&self) {
@@ -399,6 +411,11 @@ impl ConnReader {
             let mut chunk = [0u8; 16384];
             let n = self.stream.read(&mut chunk)?;
             if n == 0 {
+                if let Stream::Memory(pipe) = &self.stream
+                    && let Some(reason) = pipe.close_reason()
+                {
+                    return Err(Error::new(format!("Connection closed: {reason}")));
+                }
                 return Err(Error::new("Connection closed by the server"));
             }
             self.counters

@@ -723,10 +723,11 @@ pub fn chromium_relay_take(id: u32, max: u32) -> Option<Vec<u8>> {
     (!closed || !bytes.is_empty()).then_some(bytes)
 }
 
-/// The relay socket closed.
+/// The relay socket closed; `reason` (may be empty) is shown to the player.
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn chromium_relay_close(id: u32) {
-    chromium_client::relay::close(id);
+pub fn chromium_relay_close(id: u32, reason: &str) {
+    let reason = reason.trim();
+    chromium_client::relay::close_because(id, (!reason.is_empty()).then_some(reason));
 }
 
 /// Updates the worker thread count (`1..=8`) live from the host UI.

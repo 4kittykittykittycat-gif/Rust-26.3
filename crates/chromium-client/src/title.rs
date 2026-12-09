@@ -908,6 +908,11 @@ impl Title {
                     button.icon = Some((icon, 15.0));
                     buttons.push(button);
                 }
+                // The browser's offline account (name, skin, cape): the page's account
+                // switcher (crate::offline_name::open_accounts).
+                if let Some(name) = crate::offline_name::account_label() {
+                    buttons.push(b(5.0, 5.0, 120.0, &name, true, 99));
+                }
                 buttons
             }
             Mode::Select { selected, .. } => vec![
@@ -1695,6 +1700,10 @@ impl Title {
                 Action::None
             }
             (Mode::Main, Some(2)) => Action::Quit,
+            (Mode::Main, Some(99)) => {
+                crate::offline_name::open_accounts();
+                Action::None
+            }
             (Mode::Main, Some(4)) => {
                 // TitleScreen.init: SafetyScreen first, unless it was turned off.
                 self.mode = if self.skip_multiplayer_warning {

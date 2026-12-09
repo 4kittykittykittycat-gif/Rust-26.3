@@ -52,6 +52,31 @@ pub fn browser_name(dir: &Path) -> String {
         .clone()
 }
 
+/// The title screen's account button label: the offline name, in the browser.
+pub fn account_label() -> Option<String> {
+    #[cfg(target_family = "wasm")]
+    {
+        BROWSER_NAME.get().cloned()
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        None
+    }
+}
+
+/// Opens the page's account switcher (accounts.js): name, skin and cape.
+pub fn open_accounts() {
+    #[cfg(target_family = "wasm")]
+    {
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        extern "C" {
+            #[wasm_bindgen(js_namespace = globalThis, js_name = chromiumOpenAccounts)]
+            fn open_accounts_page();
+        }
+        open_accounts_page();
+    }
+}
+
 fn parse(text: &str) -> Option<String> {
     text.lines()
         .find_map(|line| line.trim_end_matches('\r').strip_prefix(KEY))

@@ -131,9 +131,17 @@ pub fn take(id: u32, max: usize) -> (Vec<u8>, bool) {
 
 /// The WebSocket closed: the connection ends on the game's side too.
 pub fn close(id: u32) {
+    close_because(id, None);
+}
+
+/// The WebSocket closed for `reason` (the relay's close reason), which the game shows.
+pub fn close_because(id: u32, reason: Option<&str>) {
     let pipe = lock(&BRIDGES).as_mut().and_then(|b| b.remove(&id));
     if let Some(pipe) = pipe {
-        pipe.shutdown();
+        match reason {
+            Some(reason) => pipe.shutdown_with(reason),
+            None => pipe.shutdown(),
+        }
     }
 }
 

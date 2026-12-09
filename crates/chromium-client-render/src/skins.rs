@@ -540,12 +540,51 @@ pub fn process_cape(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     Some(img)
 }
 
-/// The cape the launcher gives an offline name (`CHROMIUM_OFFLINE_CAPE`, a
-/// PNG's path; launcher/src/skins.rs), read once as `process_cape` lays it out.
+/// The offline account's files beside `options.txt` (the page's account switcher writes
+/// them): its skin, the skin's model, its cape.
+pub const OFFLINE_SKIN_FILE: &str = "chromium-skin.png";
+pub const OFFLINE_SKIN_MODEL_FILE: &str = "chromium-skin.txt";
+pub const OFFLINE_CAPE_FILE: &str = "chromium-cape.png";
+
+fn offline_file(name: &str) -> Option<std::path::PathBuf> {
+    let path = chromium_core::resource_io::current_dir().ok()?.join(name);
+    chromium_core::session_io::exists(&path).then_some(path)
+}
+
+/// The offline account's own skin (`chromium-skin.png`, laid out as
+/// `process_legacy_skin` does) and whether its model is slim, read once.
+pub fn offline_skin() -> Option<(&'static [u8], bool)> {
+    static SKIN: std::sync::OnceLock<Option<(Vec<u8>, bool)>> = std::sync::OnceLock::new();
+    SKIN.get_or_init(|| {
+        let path = offline_file(OFFLINE_SKIN_FILE)?;
+        let image = chromium_core::session_io::read(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| crate::hud::decode_bytes(&bytes).map_err(|e| e.to_string()))
+            .and_then(|(w, h, rgba)| {
+                process_legacy_skin(w, h, &rgba).ok_or_else(|| "not a 64x64 or 64x32 skin".into())
+            });
+        let slim = offline_file(OFFLINE_SKIN_MODEL_FILE)
+            .and_then(|p| chromium_core::session_io::read_to_string(p).ok())
+            .is_some_and(|model| model.trim() == "slim");
+        image
+            .inspect_err(|e| log::warn!("Chromium: offline skin ignored ({}): {e}", path.display()))
+            .ok()
+            .map(|rgba| (rgba, slim))
+    })
+    .as_ref()
+    .map(|(rgba, slim)| (rgba.as_slice(), *slim))
+}
+
+/// The offline account's cape: `CHROMIUM_OFFLINE_CAPE` (a PNG's path, from a desktop
+/// launcher), else `chromium-cape.png` beside `options.txt`; read once as
+/// `process_cape` lays it out.
 pub fn offline_cape() -> Option<&'static [u8]> {
     static CAPE: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
     CAPE.get_or_init(|| {
-        let path = std::env::var_os("CHROMIUM_OFFLINE_CAPE").filter(|p| !p.is_empty())?;
+        let path = std::env::var_os("CHROMIUM_OFFLINE_CAPE")
+            .filter(|p| !p.is_empty())
+            .map(std::path::PathBuf::from)
+            .or_else(|| offline_file(OFFLINE_CAPE_FILE))?;
         let image = chromium_core::session_io::read(&path)
             .map_err(|e| e.to_string())
             .and_then(|bytes| crate::hud::decode_bytes(&bytes).map_err(|e| e.to_string()))

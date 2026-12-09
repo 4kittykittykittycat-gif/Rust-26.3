@@ -3558,6 +3558,20 @@ impl Game<'_> {
             }
             capes.insert(local, OFFLINE.into());
         }
+        // The offline account's own skin (the page's account switcher), where the
+        // profile has none. Offline-mode servers send no skins: only this player sees it.
+        if !resolved.iter().any(|(u, _)| *u == local)
+            && let Some((rgba, is_slim)) = chromium_client::skins::offline_skin()
+        {
+            const OFFLINE: &str = "skins/offline";
+            if !self.skin_slots.contains(OFFLINE) {
+                self.store_skin(OFFLINE.into(), rgba.to_vec());
+            }
+            if is_slim {
+                slim.insert(local);
+            }
+            resolved.push((local, OFFLINE.into()));
+        }
         // PlayerInfo.getSkin: the downloaded skin and its model, else the
         // profile's default skin (DefaultPlayerSkin.get), slim or wide.
         let skin_of = |skins: &HashMap<u128, String>, uuid: u128| match skins.get(&uuid) {
