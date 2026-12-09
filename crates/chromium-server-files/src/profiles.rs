@@ -43,6 +43,11 @@ pub fn resolve(name: &str, online: bool) -> Option<NameAndId> {
 /// `name` (any case), or None when there is none or the services don't
 /// answer (vanilla logs both as "Couldn't find profile with name").
 pub fn find_by_name(discovery: &str, name: &str) -> Option<NameAndId> {
+    // The browser build has no sockets for ureq (and no account services).
+    #[cfg(target_family = "wasm")]
+    return { let _ = (discovery, name); None };
+    #[cfg(not(target_family = "wasm"))]
+    {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(15))
         .user_agent(&format!("Chromium/{}", chromium_core::release::VERSION))
@@ -50,6 +55,7 @@ pub fn find_by_name(discovery: &str, name: &str) -> Option<NameAndId> {
     let doc = json::parse(&agent.get(discovery).call().ok()?.into_string().ok()?, true).ok()?;
     let url = endpoint(&doc, "profiles", "getByName")?.replace("{name}", &name.to_lowercase());
     found(&agent.get(&url).call().ok()?.into_string().ok()?, name)
+    }
 }
 
 /// MinecraftServicesKeyInfo.get: the services' public keys from the
@@ -59,6 +65,10 @@ pub fn find_by_name(discovery: &str, name: &str) -> Option<NameAndId> {
 /// line vanilla logs, after which it has no keys.
 pub fn fetch_profile_key_keys(discovery: &str) -> Result<Vec<RsaPublicKey>, &'static str> {
     const FAILED: &str = "Failed to request Minecraft Services public key";
+    #[cfg(target_family = "wasm")]
+    return { let _ = discovery; Err(FAILED) };
+    #[cfg(not(target_family = "wasm"))]
+    {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(15))
         .user_agent(&format!("Chromium/{}", chromium_core::release::VERSION))
@@ -69,6 +79,7 @@ pub fn fetch_profile_key_keys(discovery: &str) -> Result<Vec<RsaPublicKey>, &'st
         .ok_or(FAILED)?;
     let url = endpoint(&doc, "authentication", "getPublicKeys").ok_or(FAILED)?;
     profile_key_keys(&get(&url).ok_or(FAILED)?)
+    }
 }
 
 /// The key set answer: `{"profilePropertyKeys": [...], "playerCertificateKeys":

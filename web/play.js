@@ -1,5 +1,6 @@
 // The Chromium Rust game page: the Rust client owns the whole viewport; this script only boots it,
 // keeps its files in OPFS and shows failures. All game UI stays in Rust.
+import {chromiumHttpGet} from './http.js';
 import * as store from './session-store.js';
 import {createLaunchLog} from './launch-logs.js';
 import * as prefs from './settings.js';
@@ -562,6 +563,7 @@ async function boot() {
     }
   }
   module ??= await import('./pkg/chromium_client.js');
+  globalThis.chromiumHttpGet = chromiumHttpGet;
   globalThis.chromiumRandomFill = len => {
     const out = new Uint8Array(len);
     for (let at = 0; at < len; at += 65536) crypto.getRandomValues(out.subarray(at, Math.min(len, at + 65536)));

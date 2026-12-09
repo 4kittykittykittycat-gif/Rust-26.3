@@ -70,6 +70,7 @@ pub mod settings;
 pub mod shader_pack_list;
 pub mod signs;
 pub mod skins;
+pub mod web_http;
 pub mod sound_engine;
 pub mod sound_events;
 pub mod spans;

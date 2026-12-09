@@ -2,6 +2,8 @@
 //
 // A Worker is pooled by wasm_thread: after a thread finishes it waits for the next one
 // and runs it on the instance, TLS block and stack it already has. "exit" frees them.
+import {chromiumHttpGet} from './http.js';
+
 Error.stackTraceLimit = 80;
 
 // Worker stacks live in the shared wasm memory, which never shrinks; pooling keeps their
@@ -18,6 +20,7 @@ export function runRustWorker(initSync, entryPoint, {destroyArgs}) {
   globalThis.chromiumNotice = message => send('warn', message);
   globalThis.chromiumFailure = message => send('failure', new Error(String(message)).stack);
   globalThis.chromiumFrame = () => {};
+  globalThis.chromiumHttpGet = chromiumHttpGet;
   // A downloaded sound's bytes (audio.rs, mod web): its blob URL, read synchronously,
   // which only a Worker may do.
   globalThis.chromiumReadUrl = url => {

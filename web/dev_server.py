@@ -8,6 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 import json
+import urllib.request
 import os
 import socket
 import threading
@@ -44,6 +45,7 @@ def find_game_dir():
 
 GAME_DIR = find_game_dir()
 RESOURCES = '/__resources/'
+FETCH_LIMIT = 256 * 1024 * 1024
 
 
 def game_file_list():
@@ -121,6 +123,8 @@ class Handler(SimpleHTTPRequestHandler):
         # copy the browser cached, and a date check would then keep serving the old one.
         for name in ('If-Modified-Since', 'If-None-Match'):
             del self.headers[name]
+        if urlsplit(self.path).path == '/__fetch':
+            return self._fetch()
         if urlsplit(self.path).path == RESOURCES + '__chromium.json':
             host = (self.headers.get('Host') or '').rsplit(':', 1)[0].lower()
             if host not in LOCAL_HOSTS:
@@ -136,6 +140,40 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if not self._refused():
             super().do_GET()
+
+    def _fetch(self):
+        # Player skins and server resource packs for the game (web/http.js): fetched
+        # here, since most of those sites don't allow a browser page to read them.
+        host = (self.headers.get('Host') or '').rsplit(':', 1)[0].lower()
+        if host not in LOCAL_HOSTS:
+            return self.send_error(421, 'Unknown host')
+        if not self._same_site():
+            return
+        query = parse_qs(urlsplit(self.path).query)
+        url = (query.get('url') or [''])[0]
+        if urlsplit(url).scheme not in ('http', 'https'):
+            return self.send_error(400, 'Not a web address')
+        try:
+            pairs = json.loads((query.get('h') or ['[]'])[0])
+            headers = {str(k): str(v) for k, v in pairs if str(k).lower() not in ('host', 'cookie')}
+        except (ValueError, TypeError):
+            headers = {}
+        headers.setdefault('User-Agent', 'Chromium Rust 26.3')
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as answer:
+                body = answer.read(FETCH_LIMIT + 1)
+                kind = answer.headers.get('Content-Type', 'application/octet-stream')
+        except urllib.error.HTTPError as error:
+            return self.send_error(502 if error.code == 404 else error.code, 'Remote answered %d' % error.code)
+        except Exception as error:  # noqa: BLE001 - any failure is a bad gateway
+            return self.send_error(502, 'Could not reach the site: %s' % error)
+        if len(body) > FETCH_LIMIT:
+            return self.send_error(502, 'Too large')
+        self.send_response(200)
+        self.send_header('Content-Type', kind)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_HEAD(self):
         if not self._refused():

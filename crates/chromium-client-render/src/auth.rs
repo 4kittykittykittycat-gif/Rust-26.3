@@ -181,6 +181,11 @@ fn agent() -> ureq::Agent {
 
 /// The discovery document, fetched once per game (a failure is retried next time).
 pub(crate) fn discovery() -> Result<Arc<serde_json::Value>, JoinError> {
+    // No Microsoft sign-in in the browser build, and ureq has no sockets there.
+    #[cfg(target_family = "wasm")]
+    return Err(JoinError::Unavailable);
+    #[cfg(not(target_family = "wasm"))]
+    {
     static CACHE: Mutex<Option<Arc<serde_json::Value>>> = Mutex::new(None);
     if let Some(d) = CACHE.lock().unwrap().clone() {
         return Ok(d);
@@ -195,6 +200,7 @@ pub(crate) fn discovery() -> Result<Arc<serde_json::Value>, JoinError> {
     let doc = Arc::new(doc);
     *CACHE.lock().unwrap() = Some(doc.clone());
     Ok(doc)
+    }
 }
 
 /// MinecraftServicesDiscoveryService.getUrl(service, endpoint).

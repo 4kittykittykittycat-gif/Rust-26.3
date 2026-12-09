@@ -6,8 +6,9 @@
 use super::{Batch, Request};
 use sha1::{Digest, Sha1};
 use std::time::SystemTime;
+// session_io is std::fs natively and the browser's file store in WebAssembly.
+use chromium_core::session_io as fs;
 use std::{
-    fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
@@ -180,6 +181,10 @@ fn matches(path: &Path, sha1: &str) -> bool {
 }
 /// `updateModificationTime`: used now, so the cleaner keeps it longest.
 fn touch(path: &Path) {
+    // The browser's file store keeps no modification times to set.
+    #[cfg(target_family = "wasm")]
+    let _ = path;
+    #[cfg(not(target_family = "wasm"))]
     let _ = fs::File::options()
         .append(true)
         .open(path)
@@ -219,14 +224,28 @@ pub fn download_file(
             })
             .map_err(|e| format!("Failed to remove existing file {}: {e}", target.display()))?;
     }
-    let mut call = ureq::AgentBuilder::new().build().get(&request.url);
-    for (name, value) in headers {
-        call = call.set(name, value);
-    }
-    let response = call.call().map_err(|e| e.to_string())?;
-    let size = response
-        .header("Content-Length")
-        .and_then(|v| v.trim().parse::<u64>().ok());
+    // In the browser the page fetches the pack (ureq has no sockets there).
+    #[cfg(target_family = "wasm")]
+    let (size, mut input): (Option<u64>, Box<dyn Read>) = {
+        let body = chromium_client_render::web_http::get(
+            &request.url,
+            headers,
+            usize::try_from(max_size).unwrap_or(usize::MAX),
+        )?;
+        (Some(body.len() as u64), Box::new(io::Cursor::new(body)))
+    };
+    #[cfg(not(target_family = "wasm"))]
+    let (size, mut input): (Option<u64>, Box<dyn Read>) = {
+        let mut call = ureq::AgentBuilder::new().build().get(&request.url);
+        for (name, value) in headers {
+            call = call.set(name, value);
+        }
+        let response = call.call().map_err(|e| e.to_string())?;
+        let size = response
+            .header("Content-Length")
+            .and_then(|v| v.trim().parse::<u64>().ok());
+        (size, Box::new(response.into_reader()))
+    };
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let _ = progress.send(Progress::DownloadStart(size));
     if let Some(size) = size
@@ -236,7 +255,6 @@ pub fn download_file(
             "Filesize is bigger than maximum allowed (file is {size}, limit is {max_size})"
         ));
     }
-    let mut input = response.into_reader();
     let mut report = |written: u64| {
         let _ = progress.send(Progress::Bytes(written));
     };
