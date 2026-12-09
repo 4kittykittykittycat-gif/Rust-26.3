@@ -17,7 +17,9 @@ pub mod mounted {
         sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError},
     };
 
-    const LIMIT: usize = 256 * 1024 * 1024;
+    // The menu (~100 MiB) and world (~260 MiB) bundles of a 26.3 folder together, with room
+    // for sounds and packs; wasm32 memory goes to 4 GiB.
+    const LIMIT: usize = 768 * 1024 * 1024;
     #[derive(Default)]
     struct Store {
         bytes: usize,

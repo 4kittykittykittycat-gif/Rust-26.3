@@ -122,7 +122,7 @@ pub async fn mount_resource(relative: &str) -> Result<(), wasm_bindgen::JsValue>
         .headers()
         .get("Content-Length")?
         .and_then(|n| n.parse::<usize>().ok())
-        .is_some_and(|n| n > 256 * 1024 * 1024)
+        .is_some_and(|n| n > 768 * 1024 * 1024)
     {
         return Err(wasm_bindgen::JsValue::from_str(
             "resource exceeds mount budget",
