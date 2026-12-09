@@ -47,7 +47,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: web/${{ matrix.out }}
-          key: engine-${{ matrix.name }}-${{ env.TOOLCHAIN }}-${{ hashFiles('crates/**', 'Cargo.toml', 'Cargo.lock', 'web/build.ps1') }}
+          key: engine-${{ matrix.name }}-${{ env.TOOLCHAIN }}-${{ hashFiles('crates/**', 'third_party/**', 'Cargo.toml', 'Cargo.lock', 'web/build.ps1') }}
 
       - name: Rust
         if: steps.built.outputs.cache-hit != 'true'
