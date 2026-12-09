@@ -1,7 +1,7 @@
-// Plays the game's mixed sound (crates/horizon-client-render/src/audio.rs, mod web): a ring
+// Plays the game's mixed sound (crates/chromium-client-render/src/audio.rs, mod web): a ring
 // of interleaved stereo f32 samples in the shared wasm memory, with [read, write] frame
 // counters before it. A Rust thread writes ahead; this reads and never blocks.
-class HorizonOutput extends AudioWorkletProcessor {
+class ChromiumOutput extends AudioWorkletProcessor {
   constructor() {
     super();
     this.port.onmessage = ({data}) => {
@@ -27,4 +27,4 @@ class HorizonOutput extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('horizon-output', HorizonOutput);
+registerProcessor('chromium-output', ChromiumOutput);

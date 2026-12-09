@@ -1,0 +1,26 @@
+[package]
+name = "chromium-friends"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Play with friends: invite codes, the relay protocol, the end-to-end encrypted tunnel between a host's integrated server and its guests"
+
+[dependencies]
+web-time = "1.1"
+# The key exchange keyed by the code's secret, then the frames.
+spake2 = { version = "0.4", features = ["getrandom"] }
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+getrandom = "0.3"
+# SO_REUSEADDR/SO_REUSEPORT for the direct socket (TCP simultaneous open).
+# This machine's addresses (LAN, VPNs such as Tailscale or ZeroTier, IPv6) for the code.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.151"
+
+[lints]
+workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+socket2 = { version = "0.5", features = ["all"] }
+if-addrs = "0.13"

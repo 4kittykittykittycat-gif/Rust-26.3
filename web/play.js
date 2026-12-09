@@ -1,17 +1,17 @@
-// The Astris game page: the Rust client owns the whole viewport; this script only boots it,
+// The Chromium Rust game page: the Rust client owns the whole viewport; this script only boots it,
 // keeps its files in OPFS and shows failures. All game UI stays in Rust.
 import * as store from './session-store.js';
 import {createLaunchLog} from './launch-logs.js';
 import * as prefs from './settings.js';
 import {t, setLang, apply} from './i18n.js';
 import {startSky} from './sky.js';
-import {analyze} from './log-view.js';
+import {analyze} from './journal.js';
 import * as sounds from './sounds.js';
-import * as resources from './horizon-import.js';
+import * as resources from './chromium-import.js';
 import * as peer from './peer.js';
 
 // The page is up: its own error screen takes over from guard.js.
-window.astrisReady = true;
+window.chromiumReady = true;
 
 Error.stackTraceLimit = 80;
 const $ = s => document.querySelector(s);
@@ -25,7 +25,7 @@ const session = crypto.randomUUID();
 const launchLog = createLaunchLog();
 const settingsReady = prefs.load();
 // Read by the engine as it starts (game/browser.rs): frames only at the monitor's rate.
-window.horizonFrameCap = () => frameCap;
+window.chromiumFrameCap = () => frameCap;
 let frameCap = true;
 settingsReady.then(settings => { frameCap = settings.frameCap; });
 
@@ -58,7 +58,7 @@ function setStage(message) {
   stagesDone++;
   $('#stage').textContent = message;
 }
-// The night turns to a Minecraft morning as the game loads, and the bar from Astris
+// The night turns to a Minecraft morning as the game loads, and the bar from Chromium Rust
 // lavender to the game's green, so the title screen does not arrive as a colour jump.
 // The screen follows the game and never holds it: progress is the larger of the stages
 // passed and the time against the last launch's, and the first frame ends it at once.
@@ -140,7 +140,7 @@ for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
   const original = console[level].bind(console);
   console[level] = (...args) => { original(...args); log(level.toUpperCase(), ...args); };
 }
-const logText = () => `Astris launch log ${session}\n${location.href}\n${navigator.userAgent}\n${dropped} earlier records dropped\n\n${lines.join('\n')}\n`;
+const logText = () => `Chromium Rust launch log ${session}\n${location.href}\n${navigator.userAgent}\n${dropped} earlier records dropped\n\n${lines.join('\n')}\n`;
 // The launcher's "Логи запуска" lists these; saved often so a crash keeps its log.
 const persistLog = () => launchLog.save(logText());
 setInterval(persistLog, 15000);
@@ -150,7 +150,7 @@ function saveLog() {
   const blob = new Blob([logText()], {type: 'text/plain;charset=utf-8'});
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = `astris-${new Date().toISOString().replaceAll(':', '-')}.log`;
+  link.download = `chromium-${new Date().toISOString().replaceAll(':', '-')}.log`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -166,16 +166,16 @@ globalThis.Worker = class extends NativeWorker {
     workers.add(this);
     this.addEventListener('message', event => {
       const data = event.data;
-      if (!data?.__horizon) return; // wasm_thread owns the numeric control messages
+      if (!data?.__chromium) return; // wasm_thread owns the numeric control messages
       // Registered before wasm_thread's onmessage, so it never sees these.
       event.stopImmediatePropagation();
-      const kind = data.__horizon;
+      const kind = data.__chromium;
       if (kind === 'start') busyWorkers++;
       else if (kind === 'complete') busyWorkers--;
-      else if (kind === 'failure') window.horizonFailure(`Worker ${data.name}: ${data.message}`);
+      else if (kind === 'failure') window.chromiumFailure(`Worker ${data.name}: ${data.message}`);
       else if (kind !== 'ready') log(kind.toUpperCase(), `[${data.name}] ${data.message}`);
     });
-    this.addEventListener('error', event => window.horizonFailure(`Worker: ${event.message}`));
+    this.addEventListener('error', event => window.chromiumFailure(`Worker: ${event.message}`));
   }
   terminate() { workers.delete(this); super.terminate(); }
 };
@@ -185,7 +185,7 @@ let fatal = false, frames = 0, flushSession = null, exiting = false;
 // The engine reports its stages and notices in English, as the log keeps them; the
 // screen shows those it knows in the page's language.
 const ENGINE_TEXT = {
-  'Creating the Astris renderer (WebGPU)…': 'stageRenderer',
+  'Creating the Chromium Rust renderer (WebGPU)…': 'stageRenderer',
   'Multiplayer is off in the browser version.': 'noticeNoMultiplayer',
   'Menu ready; the game’s resources are loading in the background…': 'stageMenuReady',
   'The game is ready: a world can be created or opened.': 'stageGameReady',
@@ -197,10 +197,10 @@ const ENGINE_TEXT = {
   'Leave the world first to join another one.': 'peerLeaveFirst',
 };
 const shown = message => (ENGINE_TEXT[message] ? t(ENGINE_TEXT[message]) : message);
-window.horizonStage = message => { setStage(shown(message)); log('STAGE', message); };
+window.chromiumStage = message => { setStage(shown(message)); log('STAGE', message); };
 // Frame times of the last health window, for its FPS and spikes.
 let lastFrameAt = 0, frameGaps = [];
-window.horizonFrame = () => {
+window.chromiumFrame = () => {
   const now = performance.now();
   if (lastFrameAt && frameGaps.length < 20000) frameGaps.push(now - lastFrameAt);
   lastFrameAt = now;
@@ -222,7 +222,7 @@ window.horizonFrame = () => {
   }
 };
 let toastTimer = 0;
-window.horizonNotice = message => {
+window.chromiumNotice = message => {
   log('NOTICE', message);
   const toast = $('#toast');
   toast.textContent = shown(message);
@@ -230,7 +230,7 @@ window.horizonNotice = message => {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
 };
-window.horizonFailure = reason => {
+window.chromiumFailure = reason => {
   const message = stringify(reason instanceof Error ? reason : new Error(String(reason)));
   log('FATAL', message);
   if (!fatal) document.exitPointerLock?.();
@@ -253,7 +253,7 @@ window.horizonFailure = reason => {
   $('#fatal').hidden = false;
   persistLog();
 };
-window.horizonExit = async () => {
+window.chromiumExit = async () => {
   if (fatal || exiting) return;
   exiting = true;
   log('HOST', 'game quit; saving and returning to the launcher');
@@ -261,7 +261,7 @@ window.horizonExit = async () => {
   await persistLog();
   location.href = './';
 };
-addEventListener('error', event => window.horizonFailure(event.error || `${event.message} (${event.filename}:${event.lineno})`));
+addEventListener('error', event => window.chromiumFailure(event.error || `${event.message} (${event.filename}:${event.lineno})`));
 addEventListener('unhandledrejection', event => {
   const message = stringify(event.reason);
   // Pointer lock and fullscreen requests are refused outside a user gesture; not fatal.
@@ -270,18 +270,18 @@ addEventListener('unhandledrejection', event => {
     log('WARN', `browser refused: ${message}`);
     return;
   }
-  window.horizonFailure(event.reason);
+  window.chromiumFailure(event.reason);
 });
 
 // ---- Sound: Rust mixes into a ring in shared memory; an AudioWorklet plays it ----
-// (crates/horizon-client-render/src/audio.rs, mod web). The context starts suspended until
+// (crates/chromium-client-render/src/audio.rs, mod web). The context starts suspended until
 // the player's first click or key, as browsers require.
 let audioContext = null;
-window.horizonAudioOpen = (memory, indices, samples, frames) => {
+window.chromiumAudioOpen = (memory, indices, samples, frames) => {
   if (!window.AudioContext) return 0;
   audioContext = new AudioContext({latencyHint: 'interactive'});
   audioContext.audioWorklet.addModule('./audio-worklet.js').then(() => {
-    const node = new AudioWorkletNode(audioContext, 'horizon-output', {numberOfInputs: 0, outputChannelCount: [2]});
+    const node = new AudioWorkletNode(audioContext, 'chromium-output', {numberOfInputs: 0, outputChannelCount: [2]});
     node.port.postMessage({buffer: memory.buffer, indices, samples, frames});
     node.connect(audioContext.destination);
     log('HOST', `Web Audio output at ${audioContext.sampleRate} Hz`);
@@ -434,9 +434,9 @@ $('#fatal-log').onclick = saveLog;
 
 setInterval(() => {
   let memory = '';
-  const wasmBytes = window.horizonWasmMemory?.buffer?.byteLength;
+  const wasmBytes = window.chromiumWasmMemory?.buffer?.byteLength;
   if (wasmBytes) memory += ` wasm=${(wasmBytes / 1048576).toFixed(0)}MiB`;
-  const saves = window.horizonSessionResident?.();
+  const saves = window.chromiumSessionResident?.();
   if (saves !== undefined) memory += ` saves_in_memory=${(saves / 1048576).toFixed(0)}MiB`;
   if (performance.memory) memory += ` js=${(performance.memory.usedJSHeapSize / 1048576).toFixed(0)}MiB`;
   // FPS, the median and the 99th percentile frame time, and the longest frame: the
@@ -458,7 +458,7 @@ setInterval(() => {
 async function boot() {
   log('HOST', navigator.userAgent, `isolated=${crossOriginIsolated} webgpu=${!!navigator.gpu}`);
   const settings = await settingsReady;
-  // The game's resources are the player's Horizon install, imported in the launcher.
+  // The game's resources are the player's Chromium install, imported in the launcher.
   const imported = await resources.installed();
   if (!imported) { location.replace('./?resources=missing'); return; }
   log('HOST', `resources: Minecraft ${imported.minecraft}, ${imported.files} files, ${imported.sounds} sounds, imported ${new Date(imported.importedAt).toISOString()}`);
@@ -479,7 +479,7 @@ async function boot() {
 
   // One game per browser: two would write the same OPFS files.
   const lockReady = new Promise(resolve => {
-    navigator.locks.request('horizon-game', {ifAvailable: true}, lock => {
+    navigator.locks.request('chromium-game', {ifAvailable: true}, lock => {
       resolve(!!lock);
       return lock ? new Promise(() => {}) : undefined;
     });
@@ -493,7 +493,7 @@ async function boot() {
   const compile = async dir => {
     const at = name => new URL(`./${dir}/${name}`, location.href);
     const list = await fetch(at('parts.json')).then(r => r.ok ? r.json() : null, () => null);
-    if (!list) return WebAssembly.compileStreaming(fetch(at('horizon_client_bg.wasm')));
+    if (!list) return WebAssembly.compileStreaming(fetch(at('chromium_client_bg.wasm')));
     const parts = await Promise.all(list.parts.map(name => fetch(at(name)).then(r => {
       if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
       return r.arrayBuffer();
@@ -514,7 +514,7 @@ async function boot() {
   let module = null;
   if (want64) {
     try {
-      module = await import('./pkg64/horizon_client.js');
+      module = await import('./pkg64/chromium_client.js');
       await compiled;
       log('HOST', 'experimental wasm64 build');
     } catch (error) {
@@ -523,8 +523,8 @@ async function boot() {
       compiled = compile('pkg');
     }
   }
-  module ??= await import('./pkg/horizon_client.js');
-  globalThis.horizonRandomFill = len => {
+  module ??= await import('./pkg/chromium_client.js');
+  globalThis.chromiumRandomFill = len => {
     const out = new Uint8Array(len);
     for (let at = 0; at < len; at += 65536) crypto.getRandomValues(out.subarray(at, Math.min(len, at + 65536)));
     return out;
@@ -532,9 +532,9 @@ async function boot() {
 
   setStage(t('loadingWasm'));
   const wasm = await module.default({module_or_path: await compiled});
-  window.horizonWasmMemory = wasm?.memory;
+  window.chromiumWasmMemory = wasm?.memory;
   flushSession = store.startPersistence(module, log, {memory: wasm?.memory});
-  window.horizonSessionResident = () => module.horizon_session_resident?.();
+  window.chromiumSessionResident = () => module.chromium_session_resident?.();
   // Playing together (peer.js) is off until the WebRTC connection works across
   // networks: no channel opened between two machines in testing.
   if (PEER_ENABLED) {
@@ -543,12 +543,12 @@ async function boot() {
   }
 
   // The launcher's worker count applies on start; in-game changes flow back to it.
-  if (settings.workers >= 1) module.horizon_set_workers(settings.workers);
+  if (settings.workers >= 1) module.chromium_set_workers(settings.workers);
   // A count picked in the game's settings becomes the launcher's; "auto" stays auto
   // until then (the first reading is what auto chose).
   let workers = settings.workers;
   setInterval(() => {
-    const now = module.horizon_get_workers?.();
+    const now = module.chromium_get_workers?.();
     if (!now) return;
     if (!workers) { workers = now; return; }
     if (now !== workers) {
@@ -558,4 +558,4 @@ async function boot() {
   }, 2000);
   log('HOST', 'WASM initialised; Rust start-up continues asynchronously');
 }
-boot().catch(window.horizonFailure);
+boot().catch(window.chromiumFailure);

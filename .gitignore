@@ -15,21 +15,21 @@
 /logs/
 /dist/
 /dist.zip
-/mods/horizon/build/
+/mods/chromium/build/
 /saves/
 /backups/
 /tools/logs/
 .DS_Store
 # What the client writes to its working directory when run from the repo root.
 /options.txt
-/horizon.txt
-/horizon-graphics.txt
-/horizon-controller.txt
-/horizon-extras.txt
-/horizon-player.txt
+/chromium.txt
+/chromium-graphics.txt
+/chromium-controller.txt
+/chromium-extras.txt
+/chromium-player.txt
 /servers.dat
 /screenshots/
-/.horizon-cache/
+/.chromium-cache/
 /crash-reports/
 /debug/
 

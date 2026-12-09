@@ -8,7 +8,7 @@ on:
   push:
     branches: [main]
     # Text that never reaches the site starts no build.
-    paths-ignore: ['**.md', 'LICENSE*', 'tools/astris-share.py', 'tools/check_public_tree.py']
+    paths-ignore: ['**.md', 'LICENSE*', 'tools/chromium-share.py', 'tools/check_public_tree.py']
   workflow_dispatch:
 
 # A running build is let finish (so its engine lands in the cache); pushes made meanwhile
@@ -25,7 +25,7 @@ env:
   # same as the 0.2.129 crate Cargo.lock pins). Later commits are refused by the crate.
   WASM_BINDGEN_REV: 6c5a4a224a7204bb8c80a9389399fab4fbed8a2c
   BINARYEN: version_133
-  PROJECT: astris
+  PROJECT: chromium-rust
 
 jobs:
   engine:

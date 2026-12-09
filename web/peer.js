@@ -1,7 +1,7 @@
 // Playing together, browser with browser, over WebRTC with no server: the pages trade an
 // offer code and an answer code, then a data channel carries the game's bytes in and out
-// of the engine (horizon_client::peer). Switched off in play.js for now.
-const CODE = 'ASTRIS1.';
+// of the engine (chromium_client::peer). Switched off in play.js for now.
+const CODE = 'CHROMIUM1.';
 // What a channel may hold unsent before the page stops taking more from the game.
 const HIGH_WATER = 4 << 20;
 const CHUNK = 64 << 10;
@@ -18,7 +18,7 @@ async function pack(description) {
 }
 async function unpack(code) {
   const body = code.trim();
-  if (!body.startsWith(CODE)) throw new Error('not an Astris code');
+  if (!body.startsWith(CODE)) throw new Error('not an Chromium Rust code');
   const text = atob(body.slice(CODE.length).replaceAll('-', '+').replaceAll('_', '/'));
   const bytes = Uint8Array.from(text, c => c.charCodeAt(0));
   const json = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
@@ -42,11 +42,11 @@ function carry(channel, id, label) {
   channel.binaryType = 'arraybuffer';
   channels.set(id, channel);
   channel.onmessage = event => {
-    if (!engine.horizon_peer_push(id, new Uint8Array(event.data))) channel.close();
+    if (!engine.chromium_peer_push(id, new Uint8Array(event.data))) channel.close();
   };
   const pump = setInterval(() => {
     while (channel.readyState === 'open' && channel.bufferedAmount < HIGH_WATER) {
-      const bytes = engine.horizon_peer_take(id, CHUNK);
+      const bytes = engine.chromium_peer_take(id, CHUNK);
       if (bytes === undefined) { channel.close(); break; }
       if (!bytes.length) break;
       channel.send(bytes);
@@ -55,7 +55,7 @@ function carry(channel, id, label) {
   channel.onclose = () => {
     clearInterval(pump);
     channels.delete(id);
-    engine.horizon_peer_close(id);
+    engine.chromium_peer_close(id);
     log('HOST', `peer ${id} (${label}) closed`);
   };
   log('HOST', `peer ${id} (${label}) open`);
@@ -64,9 +64,9 @@ function carry(channel, id, label) {
 /** The host: a new invitation, and a way to take the guest's answer to it. */
 export async function invite(onConnected) {
   const connection = new RTCPeerConnection({iceServers: []});
-  const channel = connection.createDataChannel('astris', {ordered: true});
+  const channel = connection.createDataChannel('chromium', {ordered: true});
   channel.onopen = () => {
-    const id = engine.horizon_peer_accept();
+    const id = engine.chromium_peer_accept();
     if (!id) { channel.close(); return; }
     carry(channel, id, 'guest');
     onConnected?.();
@@ -91,9 +91,9 @@ export async function answer(offer, onConnected) {
   const connection = new RTCPeerConnection({iceServers: []});
   connection.ondatachannel = ({channel}) => {
     channel.onopen = () => {
-      const id = engine.horizon_peer_dial();
+      const id = engine.chromium_peer_dial();
       carry(channel, id, 'host');
-      engine.horizon_peer_join(id);
+      engine.chromium_peer_join(id);
       onConnected?.();
     };
   };
@@ -103,7 +103,7 @@ export async function answer(offer, onConnected) {
   return {code: await pack(connection.localDescription), connection};
 }
 
-export const hosting = () => !!engine?.horizon_peer_hosting?.();
+export const hosting = () => !!engine?.chromium_peer_hosting?.();
 
 export function attach(module, logger) {
   engine = module;

@@ -1,0 +1,15 @@
+{
+  "chromium.options.controller": "Геймпад",
+  "chromium.options.vibration": "Вібрація",
+  "chromium.options.adaptive_triggers": "Адаптивні тригери",
+  "chromium.options.lightbar": "Світлова панель",
+  "chromium.options.look_sensitivity": "Чутливість огляду",
+  "chromium.options.invert_x": "Інвертувати огляд по X",
+  "chromium.options.invert_y": "Інвертувати огляд по Y",
+  "chromium.options.sneak_button": "Кнопка присідання",
+  "chromium.options.move_deadzone": "Мертва зона руху",
+  "chromium.options.look_deadzone": "Мертва зона огляду",
+  "chromium.options.button_glyphs": "Значки кнопок",
+  "chromium.options.menu_navigation": "Навігація в меню",
+  "chromium.options.on_screen_keyboard": "Екранна клавіатура"
+}

@@ -1,4 +1,4 @@
-// The Astris backdrop: a pixel-art night sky over a blocky horizon, drawn at a third of the
+// The Chromium Rust backdrop: a pixel-art night sky over a blocky horizon, drawn at a third of the
 // screen's resolution at ~15 fps. `setDawn(k)` brightens it toward a Minecraft morning.
 const FRAME_MS = 66;
 

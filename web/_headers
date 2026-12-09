@@ -1,4 +1,4 @@
-# Cloudflare Pages headers for Astris.
+# Cloudflare Pages headers for Chromium Rust.
 # Cross-origin isolation (WebAssembly threads need SharedArrayBuffer), the content policy
 # the pages also carry, and no framing by other sites.
 /*

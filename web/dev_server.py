@@ -1,8 +1,8 @@
-"""Local development server for the Astris web build: the static files with the headers
+"""Local development server for the Chromium Rust web build: the static files with the headers
 WebAssembly threads need (COOP/COEP), and launch logs posted to /log.
 
-The game's resources do not come from here: the player imports their Horizon-prepared
-folder in the launcher (horizon-import.js), and the game reads it from OPFS."""
+The game's resources do not come from here: the player imports their Chromium-prepared
+folder in the launcher (chromium-import.js), and the game reads it from OPFS."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,15 +22,15 @@ LOG_LOCK = threading.Lock()
 # (%6Cogs, LOGS on Windows, //logs) gets around it.
 PRIVATE_DIRS = (LOG_ROOT, WEB_ROOT / '.cache')
 PRIVATE_SUFFIXES = ('.log', '.py', '.ps1')
-# The address to listen on: this computer only, unless ASTRIS_HOST says otherwise
+# The address to listen on: this computer only, unless CHROMIUM_HOST says otherwise
 # (0.0.0.0 shares it on the local network, for trying it from other devices).
-BIND = os.environ.get('ASTRIS_HOST', '127.0.0.1')
+BIND = os.environ.get('CHROMIUM_HOST', '127.0.0.1')
 
 
 def own_names():
     names = {'127.0.0.1', 'localhost', '[::1]'}
     # Names a proxy in front of it answers to, e.g. tailscale serve's https name.
-    names.update(n.lower() for n in os.environ.get('ASTRIS_NAMES', '').split())
+    names.update(n.lower() for n in os.environ.get('CHROMIUM_NAMES', '').split())
     if BIND != '127.0.0.1':
         host = socket.gethostname()
         names.add(host.lower())
@@ -138,5 +138,5 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', '8766'))
     server = ThreadingHTTPServer((BIND, port), partial(Handler, directory=str(WEB_ROOT)))
     for name in sorted(LOCAL_HOSTS):
-        print(f'Astris: http://{name}:{port}/', flush=True)
+        print(f'Chromium Rust: http://{name}:{port}/', flush=True)
     server.serve_forever()

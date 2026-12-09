@@ -1,10 +1,10 @@
 // Owns the game's files in the Origin Private File System (OPFS).
 //
 // The game keeps its session files in wasm memory and journals every change
-// (horizon_core::session_io::drain). The page hands each journal batch here and this
+// (chromium_core::session_io::drain). The page hands each journal batch here and this
 // Worker writes only the changed byte ranges with synchronous access handles, which
 // only a dedicated Worker may open. Requests run one at a time in arrival order.
-const ROOT = 'horizon-session';
+const ROOT = 'chromium-session';
 const MAX_OPEN = 48;
 const decoder = new TextDecoder();
 
@@ -63,9 +63,9 @@ async function remove(path, tree) {
   }
 }
 
-// The game's derived caches (`.horizon-cache/`, unpacked resource packs): the game rebuilds
+// The game's derived caches (`.chromium-cache/`, unpacked resource packs): the game rebuilds
 // them when missing, so they are not kept.
-const NOT_KEPT = /^\.horizon-cache(\/|$)/;
+const NOT_KEPT = /^\.chromium-cache(\/|$)/;
 
 /** Applies one journal batch; the layout is documented on session_io::drain. */
 async function apply(buffer) {
@@ -195,7 +195,7 @@ async function clear() {
   catch (error) { if (error.name !== 'NotFoundError') throw error; }
 }
 
-// ---- Read-back: the game asks for a file it let go (horizon_core::session_io::host) ----
+// ---- Read-back: the game asks for a file it let go (chromium_core::session_io::host) ----
 // A request in the game's shared memory at `address`: an i32 state (1 asked, 2 done,
 // 3 failed), then the name's address and length, the destination and the length (u64).
 // Polled (Rust has no stable way to wake this Worker): every millisecond while reads come

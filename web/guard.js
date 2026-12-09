@@ -1,17 +1,17 @@
 // Loaded before the page's module, in plain old JavaScript on purpose: when a browser is too
 // old for the launcher (or the game page), the module dies silently and leaves a grey page.
-// This says so instead. The module sets window.astrisReady once it is up.
+// This says so instead. The module sets window.chromiumReady once it is up.
 (function () {
   var shown = false, errors = [];
   var lang = (navigator.language || 'en').slice(0, 2);
   var text = {
-    en: ['This browser cannot run Astris', 'It is too old or lacks something the site needs. Update Chrome or Edge, or open the site in an up-to-date Chromium-based browser.'],
-    ru: ['Этот браузер не может запустить Astris', 'Он устарел или не умеет того, что нужно сайту. Обновите Chrome или Edge либо откройте сайт в свежем браузере на Chromium.'],
-    uk: ['Цей браузер не може запустити Astris', 'Він застарів або не вміє того, що потрібно сайту. Оновіть Chrome чи Edge або відкрийте сайт у свіжому браузері на Chromium.']
+    en: ['This browser cannot run Chromium Rust', 'It is too old or lacks something the site needs. Update Chrome or Edge, or open the site in an up-to-date Chromium-based browser.'],
+    ru: ['Этот браузер не может запустить Chromium Rust', 'Он устарел или не умеет того, что нужно сайту. Обновите Chrome или Edge либо откройте сайт в свежем браузере на Chromium.'],
+    uk: ['Цей браузер не може запустити Chromium Rust', 'Він застарів або не вміє того, що потрібно сайту. Оновіть Chrome чи Edge або відкрийте сайт у свіжому браузері на Chromium.']
   }[lang === 'ru' || lang === 'uk' ? lang : 'en'];
 
   function show() {
-    if (shown || window.astrisReady || !document.body) return;
+    if (shown || window.chromiumReady || !document.body) return;
     shown = true;
     var box = document.createElement('div');
     box.setAttribute('role', 'alert');
@@ -35,7 +35,7 @@
   }
 
   function failed(message) {
-    if (window.astrisReady) return;
+    if (window.chromiumReady) return;
     errors.push(String(message));
     setTimeout(show, 300);
   }
@@ -51,5 +51,5 @@
   // A browser without modules never runs the page at all.
   if (!('noModule' in HTMLScriptElement.prototype)) failed('JavaScript modules are not supported');
   // Nor does one that chokes while parsing it: nothing fires, so a quiet page is a failed one.
-  setTimeout(function () { if (!window.astrisReady) failed('the page did not start'); }, 15000);
+  setTimeout(function () { if (!window.chromiumReady) failed('the page did not start'); }, 15000);
 })();

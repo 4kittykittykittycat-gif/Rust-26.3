@@ -10,17 +10,17 @@ Error.stackTraceLimit = 80;
 const THREAD_STACK = 8 * 1024 * 1024;
 
 export function runRustWorker(initSync, entryPoint, {destroyArgs}) {
-  const send = (kind, message) => postMessage({__horizon: kind, message, name: self.name});
+  const send = (kind, message) => postMessage({__chromium: kind, message, name: self.name});
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     console[level] = (...args) => send(level, args.map(x => x?.stack || String(x)).join(' '));
   }
-  globalThis.horizonStage = message => send('info', message);
-  globalThis.horizonNotice = message => send('warn', message);
-  globalThis.horizonFailure = message => send('failure', new Error(String(message)).stack);
-  globalThis.horizonFrame = () => {};
+  globalThis.chromiumStage = message => send('info', message);
+  globalThis.chromiumNotice = message => send('warn', message);
+  globalThis.chromiumFailure = message => send('failure', new Error(String(message)).stack);
+  globalThis.chromiumFrame = () => {};
   // A downloaded sound's bytes (audio.rs, mod web): its blob URL, read synchronously,
   // which only a Worker may do.
-  globalThis.horizonReadUrl = url => {
+  globalThis.chromiumReadUrl = url => {
     const request = new XMLHttpRequest();
     request.open('GET', url, false);
     request.responseType = 'arraybuffer';

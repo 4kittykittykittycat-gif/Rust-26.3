@@ -1,0 +1,126 @@
+[package]
+name = "chromium-client"
+default-run = "chromium-client"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version = "1.90"
+description = "Chromium native development client"
+
+[dependencies]
+web-time = "1.1"
+chromium-assets = { path = "../chromium-assets" }
+chromium-client-core = { path = "../chromium-client-core" }
+chromium-client-input = { path = "../chromium-client-input" }
+chromium-client-render = { path = "../chromium-client-render" }
+chromium-command = { path = "../chromium-command" }
+chromium-items = { path = "../chromium-items" }
+chromium-core = { path = "../chromium-core" }
+# The server thread ahead of the workers (MinecraftServer.spin's Thread.setPriority).
+chromium-threads = { path = "../chromium-threads" }
+chromium-hdr = { path = "../chromium-hdr" }
+chromium-world = { path = "../chromium-world" }
+chromium-protocol = { path = "../chromium-protocol" }
+# server.properties, eula.txt and the user lists, shared with chromium-server.
+chromium-server-files = { path = "../chromium-server-files" }
+# Shader packs: reading them and turning their GLSL into naga modules.
+chromium-shaders = { path = "../chromium-shaders" }
+# Chromium's own shader packs: the format, the stages and the check (docs/shaders.md).
+chromium-shader-api = { path = "../chromium-shader-api" }
+chromium-friends = { path = "../chromium-friends" }
+# Chromium mods: sandboxed WebAssembly components, off unless installed and turned on (docs/mods.md).
+# Their runtime is the `mods` feature.
+chromium-mods = { path = "../chromium-mods", default-features = false, features = ["index"] }
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "wgsl", "naga-ir"] }
+winit = "0.30.13"
+pollster = "0.4"
+bytemuck = { version = "1.24", features = ["derive"] }
+glam = "0.30"
+png = "0.18"
+sha2 = "0.10.9"
+# Server resource packs are checked and cached by their SHA-1, as vanilla does.
+sha1 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1.0.151", features = ["raw_value"] }
+# hlsl-out: the gfx.rs tests translate every shader as wgpu's DirectX 12 backend does. A normal feature,
+# not a dev-dependency's, so builds, tests and examples share one build of naga, wgpu and this crate.
+naga = { version = "30.0.1", features = ["wgsl-in", "hlsl-out"] }
+miniz_oxide = "0.8"
+ab_glyph = "0.2.32"
+log = "0.4"
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
+chromium-theme = { path = "../chromium-theme" }
+# Opt-in data collection: the game keeps, the launcher sends (docs/telemetry.md); `live` is
+# the anonymous "I'm playing" ping the game sends itself (`heartbeat.rs`).
+chromium-telemetry = { path = "../chromium-telemetry", default-features = false, features = ["live"] }
+chromium-bench = { path = "../chromium-bench" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# Controllers (evdev + libudev on Linux, IOKit on macOS, Windows.Gaming.Input); the `controllers` feature.
+gilrs = { version = "0.11", optional = true }
+# The DualSense's rumble, adaptive triggers and lights over HID (gilrs only reads it).
+chromium-dualsense = { path = "../chromium-dualsense", optional = true }
+# HTTPS to the Minecraft services (online-mode session join).
+ureq = { version = "2", default-features = false, features = [] }
+unicode-bidi = "0.3.18"
+
+[target.'cfg(unix)'.dependencies]
+# The server thread's CPU time per tick (`CHROMIUM_SPIKES`, spans.rs).
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+# Use the registered URI handler without routing links through Explorer/cmd.
+open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
+# DirectX 12, where Vulkan has no adapter or device, or by choice (`graphicsApi`, graphics.rs).
+# Shaders compile with FXC (d3dcompiler_47.dll, part of Windows), or DXC when dxcompiler.dll is
+# on the PATH.
+wgpu = { version = "30.0.1", default-features = false, features = ["dx12"] }
+
+[target.'cfg(all(not(target_family = "wasm"), not(target_os = "macos")))'.dependencies]
+# OpenGL (WGL on Windows, EGL on Linux), the last fallback, for GPUs with no Vulkan or
+# DirectX 12 driver (`graphicsApi`, graphics.rs).
+wgpu = { version = "30.0.1", default-features = false, features = ["gles"] }
+
+[target.'cfg(windows)'.build-dependencies]
+# The icon resource in the .exe (build.rs).
+winresource = "0.1"
+
+[features]
+default = ["audio", "controllers"]
+# Sound output. Without it (and `controllers`) the program links neither libasound nor libudev on
+# Linux: the server build (`--no-default-features`, released as chromium-engine; docs/server.md).
+audio = ["chromium-client-render/audio"]
+# Controllers: gilrs, and the DualSense's own output. Without it only `chromium-ctl pad`'s virtual pad.
+controllers = ["dep:gilrs", "dep:chromium-dualsense", "chromium-client-input/controllers"]
+# Records the call sites of mob random draws (`mob_ai_probe` traces).
+rng-trace = ["chromium-core/rng-trace"]
+
+# Its own name, not `probe`: Cargo copies every crate's examples into one target/<profile>/examples.
+[[example]]
+name = "client_probe"
+path = "examples/probe/main.rs"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+chromium-client-render = { path = "../chromium-client-render", features = ["test-support"] }
+chromium-items = { path = "../chromium-items", features = ["test-support"] }
+# Every WGSL shader translated as wgpu's DirectX 12 backend does (gfx.rs tests).
+naga = { version = "30.0.1", features = ["wgsl-in", "hlsl-out", "msl-out", "spv-out"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+wgpu = { version = "30.0.1", default-features = false, features = ["parking_lot", "vulkan", "metal"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+# The global allocator (src/wasm_alloc.rs): dlmalloc over memory grown in large steps.
+dlmalloc = { version = "0.2", default-features = false }
+wgpu = { version = "30.0.1", default-features = false, features = ["webgpu"] }
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "console"] }
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std", "wasmbind"] }

@@ -22,9 +22,9 @@ try {
  $env:RUSTFLAGS='-C target-feature=+atomics,+bulk-memory,+mutable-globals -C link-arg=--shared-memory -C link-arg=--import-memory -C link-arg=--max-memory='+$maxMem+$simd+$extra64
  # The nightly toolchain, or a pinned one from RUST_TOOLCHAIN (the deploy workflow sets it).
  $toolchain = if($env:RUST_TOOLCHAIN){$env:RUST_TOOLCHAIN}else{'nightly'}
- cargo "+$toolchain" rustc -p horizon-client --bin horizon-client --target $targetArch --profile $profileName --target-dir $targetDir -j $jobs -Z build-std=std,panic_abort --no-default-features --features audio --locked -- -C link-arg=-zstack-size=8388608 -C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_size -C link-arg=--export=__tls_align -C link-arg=--export=__tls_base
+ cargo "+$toolchain" rustc -p chromium-client --bin chromium-client --target $targetArch --profile $profileName --target-dir $targetDir -j $jobs -Z build-std=std,panic_abort --no-default-features --features audio --locked -- -C link-arg=-zstack-size=8388608 -C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_size -C link-arg=--export=__tls_align -C link-arg=--export=__tls_base
  if($LASTEXITCODE -ne 0){throw 'WASM compilation failed'}
- wasm-bindgen "$targetDir/$targetArch/$profileName/horizon-client.wasm" --target web --out-dir $outDir --out-name horizon_client
+ wasm-bindgen "$targetDir/$targetArch/$profileName/chromium-client.wasm" --target web --out-dir $outDir --out-name chromium_client
  if($LASTEXITCODE -ne 0){throw 'wasm-bindgen failed'}
  if($Release){
   # wasm-opt from $env:WASM_OPT, PATH, or a Binaryen release unpacked in %LOCALAPPDATA%\binaryen.
@@ -32,7 +32,7 @@ try {
   if(-not $wasmOpt){ $wasmOpt = (Get-Command wasm-opt -ErrorAction SilentlyContinue).Source }
   if(-not $wasmOpt){ $wasmOpt = Get-ChildItem "$env:LOCALAPPDATA\binaryen\*\bin\wasm-opt.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName }
   if($wasmOpt){
-   $wasm="$outDir/horizon_client_bg.wasm"
+   $wasm="$outDir/chromium_client_bg.wasm"
    $features = @('--enable-threads','--enable-bulk-memory','--enable-simd','--enable-mutable-globals','--enable-sign-ext','--enable-nontrapping-float-to-int','--enable-reference-types','--enable-multivalue')
    if($Wasm64){ $features += '--enable-memory64' }
    $before = (Get-Item $wasm).Length

@@ -1,10 +1,10 @@
-// The game's sounds, as the Horizon import stores them (horizon-import.js): one bundle
+// The game's sounds, as the Chromium import stores them (chromium-import.js): one bundle
 // in OPFS and its index, apart from the game's session files. The game page lists them
 // for Rust at start.
-const DIR = 'astris-sounds';
+const DIR = 'chromium-sounds';
 
 /**
- * Lists the stored sounds for the game: `globalThis.horizonSoundList()` answers
+ * Lists the stored sounds for the game: `globalThis.chromiumSoundList()` answers
  * `path\turl` lines; each URL is a slice of the bundle, read only when the game decodes it.
  */
 export async function exposeToGame(log) {
@@ -25,6 +25,6 @@ export async function exposeToGame(log) {
     log('HOST', `sounds: ${lines.length} files from the OPFS bundle`);
   }
   const list = lines.join('\n');
-  globalThis.horizonSoundList = () => list || undefined;
-  globalThis.horizonReadUrl = url => held.get(url);
+  globalThis.chromiumSoundList = () => list || undefined;
+  globalThis.chromiumReadUrl = url => held.get(url);
 }

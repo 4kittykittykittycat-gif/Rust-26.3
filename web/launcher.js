@@ -1,4 +1,4 @@
-// The Astris launcher: the game's resources (the player's Horizon install, imported once),
+// The Chromium Rust launcher: the game's resources (the player's Chromium install, imported once),
 // engine and Minecraft version, settings (kept in OPFS by settings.js), launch logs, packs.
 // "Play" opens play.html, where the game takes the whole viewport.
 import * as store from './session-store.js';
@@ -7,16 +7,16 @@ import * as prefs from './settings.js';
 import {t, setLang, apply, LANGUAGES, locale} from './i18n.js';
 import {icon, fillIcons} from './icons.js';
 import {startSky} from './sky.js';
-import {analyze} from './log-view.js';
-import * as resources from './horizon-import.js';
+import {analyze} from './journal.js';
+import * as resources from './chromium-import.js';
 
 const LAUNCHER_VERSION = '0.1.0';
-const GITHUB_URL = 'https://github.com/Ragalikx/Astris';
-// Where "What is Horizon?" leads: the project whose launcher prepares the game's resources.
-const HORIZON_URL = 'https://github.com/horizon-rust/horizon#readme';
+const GITHUB_URL = 'https://github.com/4kittykittykittycat-gif/Rust-26.3';
+// Where "What is Chromium?" leads: the project whose launcher prepares the game's resources.
+const CHROMIUM_URL = 'https://github.com/4kittykittykittycat-gif/Rust-26.3#readme';
 // The engine build the launcher ships with.
 
-// What Astris is made of, for the licences window: the engine, the libraries built into
+// What Chromium Rust is made of, for the licences window: the engine, the libraries built into
 // it, the fonts and icons, and the game's own files (the player's copy).
 const LICENCE_TEXT = {
   'MIT': 'https://opensource.org/license/mit',
@@ -26,7 +26,7 @@ const LICENCE_TEXT = {
   'Zlib': 'https://zlib.net/zlib_license.html',
 };
 const SOURCES = [
-  {name: 'Horizon', kind: 'engine', by: 'Ludovic Marie', team: true, licence: ['MIT'], url: 'https://github.com/horizon-rust/horizon'},
+  {name: 'Chromium Rust engine', kind: 'engine', by: 'Ludovic Marie', team: true, licence: ['MIT'], url: 'https://github.com/4kittykittykittycat-gif/Rust-26.3/blob/main/LICENSE-ENGINE'},
   {name: 'wgpu, naga', kind: 'graphics', by: 'gfx-rs', team: true, licence: ['MIT', 'Apache-2.0'], url: 'https://github.com/gfx-rs/wgpu'},
   {name: 'winit', kind: 'window', by: 'rust-windowing', team: true, licence: ['Apache-2.0'], url: 'https://github.com/rust-windowing/winit'},
   {name: 'wasm-bindgen, js-sys, web-sys', kind: 'web', by: 'wasm-bindgen', team: true, licence: ['MIT', 'Apache-2.0'], url: 'https://github.com/wasm-bindgen/wasm-bindgen'},
@@ -45,7 +45,7 @@ const SOURCES = [
 
 const $ = s => document.querySelector(s);
 
-// ---- The launcher's own log: what it saw and did, in the game log's format (log-view.js
+// ---- The launcher's own log: what it saw and did, in the game log's format (journal.js
 // reads both), kept in OPFS beside the launch logs and sent to the dev server's /log. ----
 const launcherLog = logs.createLaunchLog(Date.now(), 'launcher');
 const LOG_SESSION = `launcher-${launcherLog.name.split('.')[0]}`;
@@ -131,7 +131,7 @@ function renderLangMenu() {
 const LANGUAGE_NAMES = {en: 'English', ru: 'Русский', uk: 'Українська'};
 
 // ---- The game's resources and the Play button ----
-// Top right: what is imported, or that the Horizon folder is still needed.
+// Top right: what is imported, or that the Chromium folder is still needed.
 function renderResources() {
   const chip = $('#resources-chip');
   chip.className = `account-chip ${imported ? '' : 'signed-out'}`;
@@ -154,7 +154,7 @@ function play() {
   } catch (error) { llog('ERROR', 'play failed:', error); }
 }
 
-// The import window: what Horizon is, where its prepared folder lies, then a log of the copy.
+// The import window: what Chromium is, where its prepared folder lies, then a log of the copy.
 // One line of the import log; problems in red, the end in green.
 function importLog(line, kind = /^error\b/.test(line) ? 'err' : /^done\b/.test(line) ? 'ok' : '') {
   llog(kind === 'err' ? 'ERROR' : kind === 'ok' ? 'STAGE' : 'INFO', `import: ${line}`);
@@ -166,16 +166,16 @@ function showImportStage(stage) {
   $('#imp-intro').hidden = stage !== 'intro';
   $('#imp-run').hidden = stage === 'intro';
 }
-// Where the Horizon launcher keeps its builds (launcher/src/backend.rs data_dir: the
+// Where the Chromium launcher keeps its builds (launcher/src/backend.rs data_dir: the
 // system's data folder + horizon-launcher), for the player's system.
-function horizonPaths() {
+function chromiumPaths() {
   const platform = (navigator.userAgentData?.platform || navigator.platform || '').toLowerCase();
   if (platform.includes('mac')) return {path: '~/Library/Application Support/horizon-launcher/versions/<build>/.local/horizon-client/26.3'};
   if (platform.includes('linux')) return {path: '~/.local/share/horizon-launcher/versions/<build>/.local/horizon-client/26.3'};
   return {path: 'C:\\Users\\<user>\\AppData\\Roaming\\horizon-launcher\\versions\\<build>\\.local\\horizon-client\\26.3'};
 }
 function openImport() {
-  const where = horizonPaths();
+  const where = chromiumPaths();
   $('#imp-path').textContent = where.path;
   showImportStage('intro');
   $('#imp-log').replaceChildren();
@@ -189,7 +189,7 @@ const MiB = n => (n / 1048576).toFixed(0);
 // Set up by setupImportWindow: imports from a server's address.
 let importFromNetwork = null, showImportMode = null;
 function setupImportWindow() {
-  $('#imp-what').href = HORIZON_URL;
+  $('#imp-what').href = CHROMIUM_URL;
   const folderInput = $('#imp-folder');
   const bar = $('#imp-bar');
   const text = $('#imp-progress-text');
@@ -281,7 +281,7 @@ function setupImportWindow() {
       return;
     }
     let handle;
-    try { handle = await window.showDirectoryPicker({id: 'horizon', mode: 'read'}); }
+    try { handle = await window.showDirectoryPicker({id: 'chromium', mode: 'read'}); }
     catch (error) { if (error.name !== 'AbortError') $('#imp-status').textContent = error.message; return; }
     examine(handle);
   };
@@ -603,8 +603,8 @@ function renderSettings() {
   $('#touch').onchange = () => update({touch: $('#touch').checked});
 }
 
-// What the game's folder (opfs-worker.js's horizon-session) and the launcher keep, by kind.
-const GAME_ROOT = 'horizon-session';
+// What the game's folder (opfs-worker.js's chromium-session) and the launcher keep, by kind.
+const GAME_ROOT = 'chromium-session';
 const CATEGORIES = [['resources', 'catResources', '#c9a86b'], ['worlds', 'catWorlds', '#5aa83f'], ['settings', 'catSettings', '#e0b45a'], ['packs', 'catPacks', '#6fa8dc'],
   ['game', 'catGame', '#9b8fd8'], ['logs', 'catLogs', '#c27a5a'], ['other', 'catOther', '#4c4f5a']];
 
@@ -628,9 +628,9 @@ async function storageBreakdown() {
           : item.kind === 'file' && /\.(txt|json|dat|nbt|toml)$/i.test(inner) ? 'settings' : 'game';
         sizes[kind] += bytes;
       }
-    } else if (name === 'astris-resources' || name === 'astris-sounds') sizes.resources += await folderBytes(entry);
-    else if (name === 'astris-logs') sizes.logs += await folderBytes(entry);
-    else if (name === 'astris-settings.json') sizes.settings += await entry.getFile().then(f => f.size, () => 0);
+    } else if (name === 'chromium-resources' || name === 'chromium-sounds') sizes.resources += await folderBytes(entry);
+    else if (name === 'chromium-logs') sizes.logs += await folderBytes(entry);
+    else if (name === 'chromium-settings.json') sizes.settings += await entry.getFile().then(f => f.size, () => 0);
     else sizes.game += entry.kind === 'file' ? await entry.getFile().then(f => f.size, () => 0) : await folderBytes(entry);
   }
   return sizes;
@@ -826,7 +826,7 @@ function setupLogViewer() {
   $('#log-download').onclick = async () => {
     if (!viewing) return;
     const url = URL.createObjectURL(new Blob([await logs.read(viewing.name)], {type: 'text/plain;charset=utf-8'}));
-    el('a', {href: url, download: `astris-${viewing.name.replace(/\.gz$/, '')}`}).click();
+    el('a', {href: url, download: `chromium-${viewing.name.replace(/\.gz$/, '')}`}).click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
 }
@@ -897,7 +897,7 @@ function renderAll() {
 
 async function main() {
   fillIcons();
-  for (const mark of document.querySelectorAll('.mark')) mark.append(el('img', {src: './astris-logo.svg', alt: ''}));
+  for (const mark of document.querySelectorAll('.mark')) mark.append(el('img', {src: './chromium-logo.svg', alt: ''}));
   $('#side-github').href = GITHUB_URL;
   for (const button of document.querySelectorAll('[data-open]')) button.onclick = () => openWindow(button.dataset.open, button.dataset.tab);
   for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
@@ -925,4 +925,4 @@ async function main() {
   // The game page sends players here when nothing is imported yet.
   if (!imported && new URLSearchParams(location.search).get('resources') === 'missing') openImport();
 }
-main().then(() => { window.astrisReady = true; });
+main().then(() => { window.chromiumReady = true; });

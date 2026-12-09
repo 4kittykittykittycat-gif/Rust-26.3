@@ -1,27 +1,27 @@
 [workspace]
 exclude = ["third_party/wgpu-hal", "third_party/wgpu", "third_party/wgpu-core", "third_party/wgpu-types", "third_party/wasm_thread", "third_party/chrono", "third_party/glam"]
 members = [
-    "crates/horizon-core",
-    "crates/horizon-dualsense",
-    "crates/horizon-threads",
-    "crates/horizon-hdr",
-    "crates/horizon-world",
-    "crates/horizon-client",
-    "crates/horizon-client-core",
-    "crates/horizon-client-input",
-    "crates/horizon-client-render",
-    "crates/horizon-command",
-    "crates/horizon-items",
-    "crates/horizon-server-files",
-    "crates/horizon-assets",
-    "crates/horizon-protocol",
-    "crates/horizon-theme",
-    "crates/horizon-telemetry",
-    "crates/horizon-bench",
-    "crates/horizon-friends",
-    "crates/horizon-mods",
-    "crates/horizon-shaders",
-    "crates/horizon-shader-api",
+    "crates/chromium-core",
+    "crates/chromium-dualsense",
+    "crates/chromium-threads",
+    "crates/chromium-hdr",
+    "crates/chromium-world",
+    "crates/chromium-client",
+    "crates/chromium-client-core",
+    "crates/chromium-client-input",
+    "crates/chromium-client-render",
+    "crates/chromium-command",
+    "crates/chromium-items",
+    "crates/chromium-server-files",
+    "crates/chromium-assets",
+    "crates/chromium-protocol",
+    "crates/chromium-theme",
+    "crates/chromium-telemetry",
+    "crates/chromium-bench",
+    "crates/chromium-friends",
+    "crates/chromium-mods",
+    "crates/chromium-shaders",
+    "crates/chromium-shader-api",
 ]
 resolver = "2"
 
@@ -80,11 +80,11 @@ codegen-units = 64
 # Terrain generation and meshing dominate loading: build them and all dependencies at full speed.
 [profile.browser.package."*"]
 opt-level = 3
-[profile.browser.package.horizon-world]
+[profile.browser.package.chromium-world]
 opt-level = 3
-[profile.browser.package.horizon-core]
+[profile.browser.package.chromium-core]
 opt-level = 3
-[profile.browser.package.horizon-client-render]
+[profile.browser.package.chromium-client-render]
 opt-level = 3
 
 # Playable/shipping browser build: cargo ... --profile browser-release (use web/build.ps1 -Release).

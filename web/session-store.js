@@ -57,7 +57,7 @@ export function removeWorld(name) {
 /**
  * Turns an imported pack on for the next launch, as the game's pack screens would:
  * a resource pack goes on top of `resourcePacks` in options.txt, a shader pack becomes
- * `pickedShaderPack` in horizon-graphics.txt.
+ * `pickedShaderPack` in chromium-graphics.txt.
  */
 export async function enablePack(kind, fileName) {
   const name = fileName.split(/[\\/]/).pop().trim();
@@ -74,10 +74,10 @@ export async function enablePack(kind, fileName) {
     return writeText('options.txt', lines.join('\n') + '\n');
   }
   if (kind === 'shaderpack') {
-    const text = await readText('horizon-graphics.txt') ?? '';
+    const text = await readText('chromium-graphics.txt') ?? '';
     const lines = text.split('\n').filter(line => line !== '' && !line.startsWith('pickedShaderPack:'));
     lines.push(`pickedShaderPack:${name}`);
-    return writeText('horizon-graphics.txt', lines.join('\n') + '\n');
+    return writeText('chromium-graphics.txt', lines.join('\n') + '\n');
   }
 }
 
@@ -115,19 +115,19 @@ export async function restoreForGame(log) {
   }
   const top = [...folders].sort((a, b) => b[1][0] - a[1][0]).slice(0, 12);
   log('HOST', `OPFS files by folder: ${top.map(([key, [count, size]]) => `${key} ${count} (${(size / 1048576).toFixed(1)} MiB)`).join(', ')}`);
-  globalThis.horizonSessionFileCount = () => entries.length;
-  globalThis.horizonSessionFileName = i => entries[i]?.[0];
-  globalThis.horizonSessionFileTake = i => {
+  globalThis.chromiumSessionFileCount = () => entries.length;
+  globalThis.chromiumSessionFileName = i => entries[i]?.[0];
+  globalThis.chromiumSessionFileTake = i => {
     const data = entries[i]?.[1];
     if (entries[i]) entries[i][1] = undefined;
     return data && typeof data === 'object' ? new Uint8Array(data) : undefined;
   };
   // Region files are not read at the start: only their size (the game reads them back
   // through opfs-worker.js when it uses them).
-  globalThis.horizonSessionFileStored = i => (typeof entries[i]?.[1] === 'number' ? entries[i][1] : -1);
+  globalThis.chromiumSessionFileStored = i => (typeof entries[i]?.[1] === 'number' ? entries[i][1] : -1);
   // The engine also asks for an older store's snapshot: there is none.
-  globalThis.horizonTakeSession = () => undefined;
-  globalThis.horizonTakeSessionSettings = () => undefined;
+  globalThis.chromiumTakeSession = () => undefined;
+  globalThis.chromiumTakeSessionSettings = () => undefined;
 }
 
 /**
@@ -137,26 +137,26 @@ export async function restoreForGame(log) {
 export function startPersistence(wasm, log, {intervalMs = 1000, batchBytes = 8 << 20, memory = null} = {}) {
   let busy = null;
   // The file Worker answers the game's requests to read a region file back.
-  if (memory && wasm.horizon_session_read_channel) {
-    call('attach', {memory, address: wasm.horizon_session_read_channel()})
+  if (memory && wasm.chromium_session_read_channel) {
+    call('attach', {memory, address: wasm.chromium_session_read_channel()})
       .catch(error => log('WARN', `OPFS read-back unavailable: ${error.message}`));
   }
   const drainAll = async () => {
     let total = 0;
     for (;;) {
-      if (!wasm.horizon_session_pending()) break;
-      const batch = wasm.horizon_session_drain(batchBytes);
-      const seq = wasm.horizon_session_drained?.();
+      if (!wasm.chromium_session_pending()) break;
+      const batch = wasm.chromium_session_drain(batchBytes);
+      const seq = wasm.chromium_session_drained?.();
       try {
         total += await call('apply', {buffer: batch.buffer}, [batch.buffer]);
       } catch (error) {
         // Whatever it held may be missing from OPFS: nothing leaves memory any more.
-        wasm.horizon_session_store_failed?.();
+        wasm.chromium_session_store_failed?.();
         throw error;
       }
       // Stored: the files it held may leave the game's memory.
-      if (seq !== undefined) wasm.horizon_session_applied(seq);
-      if (batch[8] !== 1 && !wasm.horizon_session_pending()) break;
+      if (seq !== undefined) wasm.chromium_session_applied(seq);
+      if (batch[8] !== 1 && !wasm.chromium_session_pending()) break;
       await new Promise(r => setTimeout(r, 0));
     }
     if (total >= 1 << 20) log('HOST', `OPFS: wrote ${(total / 1048576).toFixed(1)} MiB`);

@@ -1,5 +1,5 @@
-/* The Astris launcher: square, bevelled panels over a pixel night sky.
-   Colours follow crates/horizon-theme/tokens.css (dark scheme). */
+/* The Chromium Rust launcher: square, bevelled panels over a pixel night sky.
+   Colours follow crates/chromium-theme/tokens.css (dark scheme). */
 :root {
   --page: #040507;
   --panel: rgba(12, 13, 17, .84);
@@ -347,7 +347,7 @@ input.number:invalid { border-color: var(--warn); }
 
 .small-button.primary { background: var(--accent); color: #0a0b0e; justify-content: center; }
 
-/* ---- Import of the Horizon folder ---- */
+/* ---- Import of the Chromium folder ---- */
 dialog.window.wide-ish { width: min(760px, calc(100vw - 32px)); }
 .import { display: grid; gap: 12px; }
 .import p { margin: 0; }
@@ -439,3 +439,39 @@ dialog.window.wide-ish { width: min(760px, calc(100vw - 32px)); }
   .hero h1 { font-size: 36px; }
   .play { min-height: 46px; font-size: 20px; }
 }
+
+/* ---- Chromium Rust 26.3: vanilla menu look ----
+   Stone-grey buttons with a black outline and a white one on hover, white text with the
+   game's hard drop shadow, the pixel font everywhere a vanilla screen would use it, and a
+   yellow splash beside the title. Kept last so it overrides the rules above. */
+:root {
+  --accent: #ffff55;
+  --button: #6f6f6f;
+  --button-bevel: #a0a0a0;
+  --panel: rgba(0, 0, 0, .62);
+  --line: #2b2b2b;
+  --select: #3a3a3a;
+  --mc-shadow: 2px 2px 0 #3f3f3f;
+  --mc-button: linear-gradient(#7d7d7d, #6b6b6b 50%, #5f5f5f);
+  --mc-button-hover: linear-gradient(#8a8fb8, #7378a8 50%, #646a9c);
+}
+.logo, .hero h1, .card h2, .window-head h2, .side-links a, .side-links button, .small-button, .play, .tab-list button, .account-chip, .lang-button { font-family: var(--pixel); }
+.hero h1, .logo, .card h2, .window-head h2 { text-shadow: var(--mc-shadow); }
+.hero h1 { position: relative; width: fit-content; }
+.hero h1 .ver { font-size: .45em; color: #c6c6c6; align-self: flex-end; margin-bottom: .35em; }
+.hero h1::after { content: "Now in Rust!"; position: absolute; left: calc(100% - 1em); top: -.55em; font: 700 clamp(14px, 1.8vw, 20px) var(--pixel); color: #ffff55; text-shadow: 2px 2px 0 #3f3f15; transform: rotate(-20deg); white-space: nowrap; animation: mc-splash .5s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes mc-splash { from { transform: rotate(-20deg) scale(1); } to { transform: rotate(-20deg) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .hero h1::after { animation: none; } }
+.play, .small-button, .account-chip, .lang-button {
+  background: var(--mc-button); color: #fff; text-shadow: var(--mc-shadow);
+  border: 0; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35), inset 0 -3px 0 rgba(0, 0, 0, .35), 0 0 0 2px #000;
+}
+.play:hover:not(:disabled), .small-button:hover:not(:disabled), .account-chip:hover, .lang-button:hover {
+  background: var(--mc-button-hover); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35), inset 0 -3px 0 rgba(0, 0, 0, .35), 0 0 0 2px #fff;
+}
+.play { font-size: 26px; min-width: 260px; justify-content: center; }
+.play:disabled { background: #2c2c2c; color: #a0a0a0; text-shadow: none; box-shadow: 0 0 0 2px #000; }
+.card, .window { background: var(--panel); border-color: #000; }
+.card > header { color: #ffff55; }
+.side { background: rgba(0, 0, 0, .7); border-right-color: #000; }
+.disclaimer { color: #c6c6c6; text-shadow: 1px 1px 0 #000; }

@@ -1,7 +1,7 @@
 // The launcher's preferences, one JSON file in OPFS (apart from the game's own files, so
 // "delete local data" keeps them). The launcher writes them; the game page reads them at
 // boot and writes back the worker count changed in game.
-const FILE = 'astris-settings.json';
+const FILE = 'chromium-settings.json';
 
 export const DEFAULTS = Object.freeze({
   lang: 'en',          // en | ru | uk
@@ -11,11 +11,11 @@ export const DEFAULTS = Object.freeze({
   touch: false,        // on-screen touch controls (touch.js), experimental
   nickname: '',        // shown in the launcher only; the game uses the Minecraft profile name
   motion: true,        // animated background
-  engine: 'astris',    // the engine build picked in the version list
+  engine: 'chromium',    // the engine build picked in the version list
   bootMs: 0,           // the last launch's time to the first frame: paces the loading screen
   logKeep: 10,         // logs kept, the game's and the launcher's together (launch-logs.js), 1-100
   frameCap: true,      // frames at the monitor's refresh rate only (game/browser.rs)
-  netUrl: '',          // the server sharing a prepared Horizon folder
+  netUrl: '',          // the server sharing a prepared Chromium folder
   netConsent: false,   // the player said they understand the risks of a network source
 });
 

@@ -1,0 +1,15 @@
+{
+  "chromium.options.controller": "Kontroler",
+  "chromium.options.vibration": "Wibracje",
+  "chromium.options.adaptive_triggers": "Adaptacyjne spusty",
+  "chromium.options.lightbar": "Pasek świetlny",
+  "chromium.options.look_sensitivity": "Czułość rozglądania",
+  "chromium.options.invert_x": "Odwróć oś X rozglądania",
+  "chromium.options.invert_y": "Odwróć oś Y rozglądania",
+  "chromium.options.sneak_button": "Przycisk skradania",
+  "chromium.options.move_deadzone": "Martwa strefa ruchu",
+  "chromium.options.look_deadzone": "Martwa strefa rozglądania",
+  "chromium.options.button_glyphs": "Symbole przycisków",
+  "chromium.options.menu_navigation": "Nawigacja po menu",
+  "chromium.options.on_screen_keyboard": "Klawiatura ekranowa"
+}

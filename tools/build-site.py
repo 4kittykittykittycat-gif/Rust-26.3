@@ -25,23 +25,26 @@ def main():
     if DIST.exists():
         shutil.rmtree(DIST)
     DIST.mkdir()
+    # The MIT licences travel with the code they cover.
+    for name in ('LICENSE', 'LICENSE-ENGINE'):
+        shutil.copy2(ROOT / name, DIST / f'{name}.txt')
     for file in WEB.iterdir():
         if file.is_file() and file.name not in SKIP and (file.suffix in SITE or file.name == '_headers'):
             shutil.copy2(file, DIST / file.name)
 
     for pkg in ('pkg', 'pkg64'):
         source = WEB / pkg
-        wasm = source / 'horizon_client_bg.wasm'
+        wasm = source / 'chromium_client_bg.wasm'
         if not wasm.exists():
             print(f'{pkg}: not built, skipped')
             continue
         target = DIST / pkg
         target.mkdir()
-        shutil.copy2(source / 'horizon_client.js', target / 'horizon_client.js')
+        shutil.copy2(source / 'chromium_client.js', target / 'chromium_client.js')
         data = wasm.read_bytes()
         parts = []
         for i in range(0, len(data), PART):
-            name = f'horizon_client_bg.{len(parts)}.wasm'
+            name = f'chromium_client_bg.{len(parts)}.wasm'
             (target / name).write_bytes(data[i:i + PART])
             parts.append(name)
         (target / 'parts.json').write_text(json.dumps({'parts': parts}), encoding='utf-8')

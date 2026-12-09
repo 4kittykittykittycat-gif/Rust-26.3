@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <style>html.i18n-wait body { visibility: hidden; animation: i18n-shown 0s 1.5s forwards; } @keyframes i18n-shown { to { visibility: visible; } }</style>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Astris Launcher</title>
+<title>Chromium Rust 26.3</title>
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,7 +16,7 @@
 
 <div class="app">
   <aside class="side">
-    <a class="logo" href="./"><span class="mark"></span>ASTRIS</a>
+    <a class="logo" href="./"><span class="mark"></span>CHROMIUM RUST</a>
 
     <div class="side-fill"></div>
 
@@ -37,7 +37,7 @@
     </header>
 
     <section class="hero">
-      <h1><span class="mark big"></span>Astris</h1>
+      <h1><span class="mark big"></span>Chromium Rust <small class="ver">26.3</small></h1>
 
       <div class="actions">
         <button id="play" class="play" type="button" disabled><i data-icon="play"></i><span data-i18n="play">Play</span></button>
@@ -62,7 +62,6 @@
     </section>
 
     <footer class="foot">
-      <button type="button" class="support" data-open="support"><i data-icon="heart"></i><span data-i18n="support">Support the project</span></button>
       <p class="disclaimer" data-i18n="disclaimer"></p>
     </footer>
   </div>
@@ -118,7 +117,7 @@
           <label class="small-button"><i data-icon="star"></i><span data-i18n="shaderpack">Shader</span><input type="file" accept=".zip" multiple hidden data-import="shaderpack"></label>
         </div>
         <div id="import-status" class="hint"></div></div>
-      <div class="field"><span class="label" data-i18n="netTitle">Horizon files over the network</span>
+      <div class="field"><span class="label" data-i18n="netTitle">Chromium files over the network</span>
         <span class="hint" data-i18n="netText"></span>
         <input type="url" id="net-url" class="text-input" placeholder="http://my-pc:8790/" spellcheck="false" autocomplete="off">
         <label class="toggle small"><input type="checkbox" id="net-consent"><span class="box"></span><span data-i18n="netConsent">I understand the risks</span></label>
@@ -164,26 +163,26 @@
     <p data-i18n="guideIntro"></p>
     <h4 data-i18n="guideFolderTitle"></h4>
     <p data-i18n="guideFolder"></p>
-    <pre class="code">GET {address}/__astris.json
+    <pre class="code">GET {address}/__chromium.json
   [["horizon-resources.json", 2048], ["assets/minecraft/lang/en_us.json", 551234], ...]
 GET {address}/{path}</pre>
     <h4 data-i18n="guideZipTitle"></h4>
     <p data-i18n="guideZip"></p>
     <h4 data-i18n="guideHeadersTitle"></h4>
     <p data-i18n="guideHeaders"></p>
-    <pre class="code">Access-Control-Allow-Origin: https://astris.example
+    <pre class="code">Access-Control-Allow-Origin: https://chromium.example
 Cross-Origin-Resource-Policy: cross-origin</pre>
     <p data-i18n="guideHttps"></p>
     <h4 data-i18n="guideExampleTitle"></h4>
     <p data-i18n="guideExample"></p>
-    <pre class="code" data-lang="python"># Minimal Astris server: hands out the 26.3 folder and its file list.
+    <pre class="code" data-lang="python"># Minimal Chromium Rust server: hands out the 26.3 folder and its file list.
 import json
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path("26.3")                    # the prepared folder (with horizon-resources.json)
-ORIGIN = "https://astris.example"      # where the launcher is opened
+ORIGIN = "https://chromium.example"      # where the launcher is opened
 PORT = 8790
 
 LISTING = json.dumps([[p.relative_to(ROOT).as_posix(), p.stat().st_size]
@@ -197,7 +196,7 @@ class Source(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self):
-        if self.path == "/__astris.json":
+        if self.path == "/__chromium.json":
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(LISTING)))
@@ -241,9 +240,9 @@ ThreadingHTTPServer(("0.0.0.0", PORT), partial(Source, directory=str(ROOT))).ser
       </div>
       <div id="imp-local" class="import">
       <p data-i18n="importIntro"></p>
-      <a id="imp-what" class="hint-link" target="_blank" rel="noopener" data-i18n="importWhat">What is Horizon?</a>
+      <a id="imp-what" class="hint-link" target="_blank" rel="noopener" data-i18n="importWhat">What is Chromium?</a>
       <details class="build-guide">
-        <summary data-i18n="buildTitle">Which Horizon build to choose?</summary>
+        <summary data-i18n="buildTitle">Which Chromium build to choose?</summary>
         <p data-i18n="buildWhy"></p>
         <p class="build-tested"><span data-i18n="buildTested"></span> <code>schema 7</code> <span class="hint">(Minecraft 26.3)</span></p>
         <p data-i18n="buildOther"></p>
@@ -256,7 +255,7 @@ ThreadingHTTPServer(("0.0.0.0", PORT), partial(Source, directory=str(ROOT))).ser
       </ol>
       <p class="hint" data-i18n="importOnce"></p>
       <div class="row">
-        <button type="button" class="small-button" id="imp-pick"><i data-icon="folder"></i><span data-i18n="importPick">Choose the Horizon folder</span></button>
+        <button type="button" class="small-button" id="imp-pick"><i data-icon="folder"></i><span data-i18n="importPick">Choose the Chromium folder</span></button>
         <input type="file" id="imp-folder" webkitdirectory multiple hidden>
         <label class="small-button"><i data-icon="box"></i><span data-i18n="importZip">Choose a ZIP</span><input type="file" id="imp-zip" accept=".zip,application/zip" hidden></label>
         <label class="toggle small"><input type="checkbox" id="imp-sounds" checked><span class="box"></span><span data-i18n="importSounds">Sounds (~370 MB)</span></label>
@@ -276,10 +275,6 @@ ThreadingHTTPServer(("0.0.0.0", PORT), partial(Source, directory=str(ROOT))).ser
   </div>
 </dialog>
 
-<dialog id="support" class="window">
-  <header class="window-head"><h2 data-i18n="supportTitle">Support the project</h2><button type="button" class="icon-button" data-close data-i18n-title="close"><i data-icon="close"></i></button></header>
-  <div class="window-body prose"><p data-i18n="supportText"></p><p><a class="small-button" href="https://www.patreon.com/ragalikx/" target="_blank" rel="noopener noreferrer"><i data-icon="heart"></i><span>Patreon</span></a></p><p class="hint" data-i18n="supportNote"></p></div>
-</dialog>
 
 <script src="./guard.js"></script>
 <script type="module" src="./launcher.js"></script>

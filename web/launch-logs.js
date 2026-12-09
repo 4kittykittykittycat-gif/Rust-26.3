@@ -1,5 +1,5 @@
 // The last few launch logs, gzip-compressed in OPFS (apart from the game's own files).
-const DIR = 'astris-logs';
+const DIR = 'chromium-logs';
 // Logs kept, the game's and the launcher's together, unless the settings say otherwise.
 const KEEP = 10;
 
