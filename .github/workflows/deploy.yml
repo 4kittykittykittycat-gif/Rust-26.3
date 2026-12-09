@@ -85,6 +85,12 @@ jobs:
           curl -sL https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN/binaryen-$BINARYEN-x86_64-linux.tar.gz | tar xz -C $RUNNER_TEMP
           echo "WASM_OPT=$RUNNER_TEMP/binaryen-$BINARYEN/bin/wasm-opt" >> $GITHUB_ENV
 
+      # Fills Cargo.lock in for dependencies a feature change added (the WebGL backend),
+      # keeping every version already pinned; the build below stays --locked.
+      - name: Lock file
+        if: steps.built.outputs.cache-hit != 'true'
+        run: cargo metadata --format-version 1 > /dev/null
+
       - name: Build
         if: steps.built.outputs.cache-hit != 'true'
         shell: pwsh
