@@ -135,7 +135,7 @@ button { -webkit-appearance: none; appearance: none; border-radius: 0; -webkit-t
 #boot { background: #000; }
 #boot .boot-card { gap: 14px; width: min(420px, 80vw); text-shadow: none; }
 #boot .mc-loading { font: 700 22px "Pixelify Sans", ui-monospace, monospace; color: #fff; text-align: center; }
-#boot .bar { display: block; height: 10px; border: 2px solid #fff; background: #000; border-radius: 0; overflow: hidden; position: relative; }
+#boot .bar { display: block; width: min(400px, 70vw); justify-self: center; height: 10px; border: 2px solid #fff; background: #000; border-radius: 0; overflow: hidden; position: relative; }
 #boot .bar > *, #boot .bar span { display: none; }
 #boot .bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--progress, 0%); background: #fff; transition: width .2s linear; }
 #boot .status { font: 600 13px "Pixelify Sans", ui-monospace, monospace; color: #aaa; }
