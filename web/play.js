@@ -481,7 +481,7 @@ async function boot() {
   log('HOST', navigator.userAgent, `isolated=${crossOriginIsolated} webgpu=${!!navigator.gpu}`);
   const settings = await settingsReady;
   // The game's resources are the player's Chromium install, imported in the launcher.
-  const imported = await resources.installed();
+  let imported = await resources.installed();
   if (!imported) imported = await autoImport();
   if (!imported) { location.replace('./launcher.html?resources=missing'); return; }
   log('HOST', `resources: Minecraft ${imported.minecraft}, ${imported.files} files, ${imported.sounds} sounds, imported ${new Date(imported.importedAt).toISOString()}`);

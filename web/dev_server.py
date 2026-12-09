@@ -97,6 +97,9 @@ class Handler(SimpleHTTPRequestHandler):
         if host not in LOCAL_HOSTS:
             self.send_error(421, 'Unknown host')
             return True
+        # The game folder is the player's own data: everything in it may be served.
+        if unquote(urlsplit(self.path).path).startswith(RESOURCES):
+            return False
         target = Path(self.translate_path(self.path))
         if any(target == d or target.is_relative_to(d) for d in PRIVATE_DIRS) or target.suffix.lower() in PRIVATE_SUFFIXES:
             self.send_error(404)
