@@ -836,7 +836,11 @@ impl wgpu::rwh::HasDisplayHandle for WindowDisplay {
 fn backend_order(api: GraphicsApi, os: &str, wgpu_backend: bool) -> Vec<wgpu::Backends> {
     use wgpu::Backends;
     if cfg!(target_family = "wasm") {
-        return vec![Backends::BROWSER_WEBGPU, Backends::GL];
+        return if cfg!(target_arch = "wasm32") {
+            vec![Backends::BROWSER_WEBGPU, Backends::GL]
+        } else {
+            vec![Backends::BROWSER_WEBGPU]
+        };
     }
     if os == "macos" || wgpu_backend {
         return vec![Backends::default()];
