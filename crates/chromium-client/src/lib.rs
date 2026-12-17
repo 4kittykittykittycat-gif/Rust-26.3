@@ -83,6 +83,7 @@ pub mod music;
 pub mod net;
 pub mod nether_portal;
 pub mod offline_name;
+pub mod eo_account;
 pub mod peer;
 pub mod relay;
 pub mod osk;

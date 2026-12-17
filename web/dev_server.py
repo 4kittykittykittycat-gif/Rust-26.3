@@ -1,4 +1,4 @@
-"""Local development server for the Chromium Rust web build: the static files with the headers
+"""Local development server for the Eaglercraft Online web build: the static files with the headers
 WebAssembly threads need (COOP/COEP), and launch logs posted to /log.
 
 The game's resources do not come from here: the player imports their Chromium-prepared
@@ -158,7 +158,7 @@ class Handler(SimpleHTTPRequestHandler):
             headers = {str(k): str(v) for k, v in pairs if str(k).lower() not in ('host', 'cookie')}
         except (ValueError, TypeError):
             headers = {}
-        headers.setdefault('User-Agent', 'Chromium Rust 26.3')
+        headers.setdefault('User-Agent', 'Eaglercraft Online 26.3')
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as answer:
                 body = answer.read(FETCH_LIMIT + 1)
@@ -235,5 +235,5 @@ if __name__ == '__main__':
     server = ThreadingHTTPServer((BIND, port), partial(Handler, directory=str(WEB_ROOT)))
     print(f'Game files: {GAME_DIR}' if GAME_DIR else 'Game files: none found (put the prepared 26.3 folder at ./game or set CHROMIUM_GAME_DIR)', flush=True)
     for name in sorted(LOCAL_HOSTS):
-        print(f'Chromium Rust: http://{name}:{port}/', flush=True)
+        print(f'Eaglercraft Online: http://{name}:{port}/', flush=True)
     server.serve_forever()

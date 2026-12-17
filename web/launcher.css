@@ -1,4 +1,4 @@
-/* The Chromium Rust launcher: square, bevelled panels over a pixel night sky.
+/* The Eaglercraft Online launcher: square, bevelled panels over a pixel night sky.
    Colours follow crates/chromium-theme/tokens.css (dark scheme). */
 :root {
   --page: #040507;
@@ -440,7 +440,7 @@ dialog.window.wide-ish { width: min(760px, calc(100vw - 32px)); }
   .play { min-height: 46px; font-size: 20px; }
 }
 
-/* ---- Chromium Rust 26.3: vanilla menu look ----
+/* ---- Eaglercraft Online 26.3: vanilla menu look ----
    Stone-grey buttons with a black outline and a white one on hover, white text with the
    game's hard drop shadow, the pixel font everywhere a vanilla screen would use it, and a
    yellow splash beside the title. Kept last so it overrides the rules above. */

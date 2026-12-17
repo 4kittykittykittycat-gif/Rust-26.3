@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Chromium Rust 26.3 engine for the browser on Linux/macOS (the same steps as
+# Builds the Eaglercraft Online 26.3 engine for the browser on Linux/macOS (the same steps as
 # build.ps1). Needs: rustup, the nightly toolchain with rust-src, and the wasm-bindgen CLI
 # at the version Cargo.lock pins (see .github/workflows/deploy.yml for the exact commit).
 #   web/build.sh            debug build into web/pkg

@@ -5,9 +5,9 @@
   var shown = false, errors = [];
   var lang = (navigator.language || 'en').slice(0, 2);
   var text = {
-    en: ['This browser cannot run Chromium Rust', 'It is too old or lacks something the site needs. Update Chrome or Edge, or open the site in an up-to-date Chromium-based browser.'],
-    ru: ['Этот браузер не может запустить Chromium Rust', 'Он устарел или не умеет того, что нужно сайту. Обновите Chrome или Edge либо откройте сайт в свежем браузере на Chromium.'],
-    uk: ['Цей браузер не може запустити Chromium Rust', 'Він застарів або не вміє того, що потрібно сайту. Оновіть Chrome чи Edge або відкрийте сайт у свіжому браузері на Chromium.']
+    en: ['This browser cannot run Eaglercraft Online', 'It is too old or lacks something the site needs. Update Chrome or Edge, or open the site in an up-to-date Chromium-based browser.'],
+    ru: ['Этот браузер не может запустить Eaglercraft Online', 'Он устарел или не умеет того, что нужно сайту. Обновите Chrome или Edge либо откройте сайт в свежем браузере на Chromium.'],
+    uk: ['Цей браузер не може запустити Eaglercraft Online', 'Він застарів або не вміє того, що потрібно сайту. Оновіть Chrome чи Edge або відкрийте сайт у свіжому браузері на Chromium.']
   }[lang === 'ru' || lang === 'uk' ? lang : 'en'];
 
   function show() {

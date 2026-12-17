@@ -18,6 +18,7 @@ mod create_world;
 mod flat;
 pub mod relays;
 pub mod wardrobe;
+pub mod accounts;
 #[cfg(test)]
 mod tests;
 pub mod world_management;
@@ -136,6 +137,8 @@ pub enum Mode {
     Wardrobe(wardrobe::Wardrobe),
     /// The browser's WebSocket relays for Java servers (from Multiplayer).
     Relays(relays::Relays),
+    /// Eaglercraft Online accounts: the profile, Java and Offline (the title screen's Accounts button).
+    Accounts(accounts::Accounts),
     /// SafetyScreen: the warning before the first Multiplayer click, with its
     /// "Do not show this screen again" box.
     MultiplayerWarning {
@@ -865,6 +868,8 @@ impl Title {
                     ),
                     // Realms is Mojang's service; its place holds the Wardrobe.
                     b(cx - 100.0, y + 48.0, 200.0, "Wardrobe", true, WARDROBE),
+                    // Eaglercraft Online accounts, as in the 1.14.4 game.
+                    b(cx - 100.0, y + 72.0, 200.0, "Accounts", true, ACCOUNTS),
                     b(
                         cx - 100.0,
                         y + 96.0,
@@ -1111,6 +1116,11 @@ impl Title {
                 .into_iter()
                 .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
                 .collect(),
+            Mode::Accounts(screen) => screen
+                .buttons(w, h)
+                .into_iter()
+                .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
+                .collect(),
             Mode::MultiplayerWarning { .. } => {
                 let lines = self.message_lines.get();
                 let y = warning_top(h, lines) + 82.0 + lines as f32 * 9.0;
@@ -1197,9 +1207,13 @@ impl Title {
                         ];
                     }
                 }
-                let version = format!("Chromium Rust {}", chromium_core::VANILLA_VERSION);
+                let version = format!("Eaglercraft Online {}", chromium_core::VANILLA_VERSION);
                 batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
-                batch.text(atlas, "Horizon port by maz_35", 2.0, h - 20.0, u32::MAX, true);
+                batch.text(atlas, &format!("{EO_UPDATE} by maz_35"), 2.0, h - 20.0, u32::MAX, true);
+                // Current Account, as on the 1.14.4 game's title screen.
+                let current = format!("Current Account: {}", crate::eo_account::label());
+                let tw = HudBatch::text_width(atlas, &current);
+                batch.text(atlas, &current, ((w - tw) / 2.0).floor(), (h / 4.0).floor() + 40.0 - 12.0 + 156.0, rgba(160, 160, 160, 255), true);
                 // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
                 // scale, so screenshots and reports say which build they come from.
                 if let Some(nightly) = chromium_core::release::nightly_label() {
@@ -1577,6 +1591,19 @@ impl Title {
                 self.started,
                 cursor,
             ),
+            Mode::Accounts(screen) => {
+                screen.draw(atlas, batch);
+                if let Some(rect) = screen.name_rect(w) {
+                    self.caret.borrow_mut().draw(
+                        batch,
+                        atlas,
+                        (accounts::NAME_FIELD, &screen.name, accounts::NAME_MAX),
+                        rect,
+                        screen.focused,
+                        self.started,
+                    );
+                }
+            }
             Mode::Relays(screen) => {
                 screen.draw(atlas, batch);
                 self.caret.borrow_mut().draw(
@@ -1728,7 +1755,28 @@ impl Title {
             }
             (Mode::Main, Some(2)) => Action::Quit,
             (Mode::Main, Some(WARDROBE)) => {
-                self.mode = Mode::Wardrobe(wardrobe::Wardrobe::open());
+                // In the Eaglercraft Online launcher the Wardrobe is the launcher's own.
+                if crate::eo_account::in_launcher() {
+                    crate::eo_account::open_launcher("wardrobe");
+                } else {
+                    self.mode = Mode::Wardrobe(wardrobe::Wardrobe::open());
+                }
+                Action::None
+            }
+            (Mode::Main, Some(ACCOUNTS)) => {
+                self.mode = Mode::Accounts(accounts::Accounts::open());
+                Action::None
+            }
+            (Mode::Accounts(screen), Some(id)) => {
+                if screen.click(id) {
+                    self.mode = Mode::Main;
+                }
+                Action::None
+            }
+            (Mode::Accounts(screen), None) => {
+                screen.focused = screen
+                    .name_rect(w)
+                    .is_some_and(|[fx, fy, fw, fh]| crate::ui::hovered((x, y), fx, fy, fw, fh));
                 Action::None
             }
             (Mode::Wardrobe(screen), Some(id)) => {
@@ -1998,6 +2046,11 @@ impl Title {
     /// The Wardrobe takes the pictures the page added and says which added pictures its
     /// preview needs in the atlas (`Game::store_skin`).
     pub fn poll_wardrobe(&mut self, present: impl Fn(&str) -> bool) -> Vec<(String, Vec<u8>)> {
+        // Eaglercraft Online: the account in use, from the page.
+        crate::eo_account::poll();
+        if let Mode::Accounts(screen) = &mut self.mode {
+            screen.poll();
+        }
         // The Multiplayer screen's Relays button.
         if relays::take_request() && matches!(self.mode, Mode::Multiplayer(_)) {
             self.mode = Mode::Relays(relays::Relays::open());
@@ -2081,6 +2134,7 @@ impl Title {
             Mode::Multiplayer(screen) => screen.focused_box((w, h)),
             Mode::Wardrobe(screen) if screen.focused => Some(wardrobe::Wardrobe::name_rect(w)),
             Mode::Relays(screen) if screen.focused => Some(screen.field_rect(w)),
+            Mode::Accounts(screen) if screen.focused => screen.name_rect(w),
             _ => None,
         }
     }
@@ -2163,6 +2217,11 @@ impl Title {
         // Enter adds the typed relay.
         if let Mode::Relays(screen) = &mut self.mode {
             screen.add();
+            return Action::None;
+        }
+        // Enter uses the typed Offline name.
+        if let Mode::Accounts(screen) = &mut self.mode {
+            screen.use_offline();
             return Action::None;
         }
         // Enter saves the Wardrobe, as Done does.
@@ -2349,8 +2408,12 @@ fn wrapped(atlas: &HudAtlas, text: &str, width: f32) -> Vec<String> {
         .collect()
 }
 const SEARCH: crate::clipboard::FieldId = ("world.search", 0);
+/// The update shown on the title screen: U1, U2, ... (each release goes up by one).
+pub const EO_UPDATE: &str = "U1";
 /// The title screen's Wardrobe button (where vanilla has Realms).
 const WARDROBE: u8 = 98;
+/// The title screen's Accounts button (Eaglercraft Online accounts).
+const ACCOUNTS: u8 = 99;
 const EDIT_NAME: crate::clipboard::FieldId = ("world.edit-name", 0);
 const WORLD_NAME: crate::clipboard::FieldId = ("world.name", 0);
 const WORLD_SEED: crate::clipboard::FieldId = ("world.seed", 0);
@@ -2383,6 +2446,9 @@ fn caret_field<'a>(
         }
         Mode::Relays(screen) if screen.focused => {
             Some((relays::ADD_FIELD, &mut screen.field, relays::ADD_MAX))
+        }
+        Mode::Accounts(screen) if screen.focused => {
+            Some((accounts::NAME_FIELD, &mut screen.name, accounts::NAME_MAX))
         }
         Mode::CreateFlat { flat, .. } if flat.page == flat::Page::Presets && flat.share_focused => {
             Some((FLAT_SHARE, &mut flat.share, 1230))

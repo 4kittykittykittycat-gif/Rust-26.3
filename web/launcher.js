@@ -1,4 +1,4 @@
-// The Chromium Rust launcher: the game's resources (the player's Chromium install, imported once),
+// The Eaglercraft Online launcher: the game's resources (the player's Chromium install, imported once),
 // engine and Minecraft version, settings (kept in OPFS by settings.js), launch logs, packs.
 // "Play" opens the game (index.html), where the game takes the whole viewport.
 import * as store from './session-store.js';
@@ -16,7 +16,7 @@ const GITHUB_URL = 'https://github.com/4kittykittykittycat-gif/Rust-26.3';
 const CHROMIUM_URL = 'https://github.com/4kittykittykittycat-gif/Rust-26.3#readme';
 // The engine build the launcher ships with.
 
-// What Chromium Rust is made of, for the licences window: the engine, the libraries built into
+// What Eaglercraft Online is made of, for the licences window: the engine, the libraries built into
 // it, the fonts and icons, and the game's own files (the player's copy).
 const LICENCE_TEXT = {
   'MIT': 'https://opensource.org/license/mit',
@@ -26,7 +26,7 @@ const LICENCE_TEXT = {
   'Zlib': 'https://zlib.net/zlib_license.html',
 };
 const SOURCES = [
-  {name: 'Chromium Rust engine', kind: 'engine', by: 'Ludovic Marie', team: true, licence: ['MIT'], url: 'https://github.com/4kittykittykittycat-gif/Rust-26.3/blob/main/LICENSE-ENGINE'},
+  {name: 'Eaglercraft Online engine', kind: 'engine', by: 'Ludovic Marie', team: true, licence: ['MIT'], url: 'https://github.com/4kittykittykittycat-gif/Rust-26.3/blob/main/LICENSE-ENGINE'},
   {name: 'wgpu, naga', kind: 'graphics', by: 'gfx-rs', team: true, licence: ['MIT', 'Apache-2.0'], url: 'https://github.com/gfx-rs/wgpu'},
   {name: 'winit', kind: 'window', by: 'rust-windowing', team: true, licence: ['Apache-2.0'], url: 'https://github.com/rust-windowing/winit'},
   {name: 'wasm-bindgen, js-sys, web-sys', kind: 'web', by: 'wasm-bindgen', team: true, licence: ['MIT', 'Apache-2.0'], url: 'https://github.com/wasm-bindgen/wasm-bindgen'},

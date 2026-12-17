@@ -31,3 +31,17 @@ export function chromiumHttpGet(url, headers) {
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i) & 0xff;
   return bytes;
 }
+
+// An online-mode server's join (crates/chromium-client-render/src/auth.rs): the Minecraft session service can't be
+// reached from a page (no CORS), so the Eaglercraft Online account server passes it on; the token isn't kept.
+// Synchronous: the game's network thread (a Worker) waits for it. Answers "<status>\t<body>" (status 0: no answer).
+export function eoMcJoin(body) {
+  const request = new XMLHttpRequest();
+  try {
+    request.open('POST', 'https://eaglercraft.online/api/mc/join', false);
+    request.setRequestHeader('Content-Type', 'application/json');
+    request.send(body);
+    const r = JSON.parse(request.responseText || '{}');
+    return `${r.status || 0}\t${r.body || ''}`;
+  } catch (_) { return '0\t'; }
+}

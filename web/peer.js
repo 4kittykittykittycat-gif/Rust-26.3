@@ -18,7 +18,7 @@ async function pack(description) {
 }
 async function unpack(code) {
   const body = code.trim();
-  if (!body.startsWith(CODE)) throw new Error('not an Chromium Rust code');
+  if (!body.startsWith(CODE)) throw new Error('not an Eaglercraft Online code');
   const text = atob(body.slice(CODE.length).replaceAll('-', '+').replaceAll('_', '/'));
   const bytes = Uint8Array.from(text, c => c.charCodeAt(0));
   const json = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();

@@ -1,6 +1,7 @@
-// The Chromium Rust game page: the Rust client owns the whole viewport; this script only boots it,
+// The Eaglercraft Online game page: the Rust client owns the whole viewport; this script only boots it,
 // keeps its files in OPFS and shows failures. All game UI stays in Rust.
-import {chromiumHttpGet} from './http.js';
+import {chromiumHttpGet, eoMcJoin} from './http.js';
+import * as eoAccounts from './eo-accounts.js';
 import * as store from './session-store.js';
 import {createLaunchLog} from './launch-logs.js';
 import * as prefs from './settings.js';
@@ -61,7 +62,7 @@ function setStage(message) {
   stagesDone++;
   $('#stage').textContent = message;
 }
-// The night turns to a Minecraft morning as the game loads, and the bar from Chromium Rust
+// The night turns to a Minecraft morning as the game loads, and the bar from Eaglercraft Online
 // lavender to the game's green, so the title screen does not arrive as a colour jump.
 // The screen follows the game and never holds it: progress is the larger of the stages
 // passed and the time against the last launch's, and the first frame ends it at once.
@@ -144,7 +145,7 @@ for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
   const original = console[level].bind(console);
   console[level] = (...args) => { original(...args); log(level.toUpperCase(), ...args); };
 }
-const logText = () => `Chromium Rust launch log ${session}\n${location.href}\n${navigator.userAgent}\n${dropped} earlier records dropped\n\n${lines.join('\n')}\n`;
+const logText = () => `Eaglercraft Online launch log ${session}\n${location.href}\n${navigator.userAgent}\n${dropped} earlier records dropped\n\n${lines.join('\n')}\n`;
 // The launcher's "Логи запуска" lists these; saved often so a crash keeps its log.
 const persistLog = () => launchLog.save(logText());
 setInterval(persistLog, 15000);
@@ -189,7 +190,7 @@ let fatal = false, frames = 0, flushSession = null, exiting = false;
 // The engine reports its stages and notices in English, as the log keeps them; the
 // screen shows those it knows in the page's language.
 const ENGINE_TEXT = {
-  'Creating the Chromium Rust renderer (WebGPU)…': 'stageRenderer',
+  'Creating the Eaglercraft Online renderer (WebGPU)…': 'stageRenderer',
   'Multiplayer is off in the browser version.': 'noticeNoMultiplayer',
   'Menu ready; the game’s resources are loading in the background…': 'stageMenuReady',
   'The game is ready: a world can be created or opened.': 'stageGameReady',
@@ -564,6 +565,7 @@ async function boot() {
   }
   module ??= await import('./pkg/chromium_client.js');
   globalThis.chromiumHttpGet = chromiumHttpGet;
+  globalThis.eoMcJoin = eoMcJoin;
   globalThis.chromiumRandomFill = len => {
     const out = new Uint8Array(len);
     for (let at = 0; at < len; at += 65536) crypto.getRandomValues(out.subarray(at, Math.min(len, at + 65536)));
@@ -585,6 +587,8 @@ async function boot() {
   relay.attach(module, log);
   // The Wardrobe's Add Skin / Add Cape file picker.
   wardrobe.attach(module);
+  // Eaglercraft Online accounts: the launcher's account and Wardrobe, or this browser's own Java/Offline accounts
+  eoAccounts.attach(log);
 
   // The launcher's worker count applies on start; in-game changes flow back to it.
   if (settings.workers >= 1) module.chromium_set_workers(settings.workers);

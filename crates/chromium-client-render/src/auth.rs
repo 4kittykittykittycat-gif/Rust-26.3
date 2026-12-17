@@ -6,7 +6,7 @@
 use std::time::SystemTime;
 use std::{
     path::Path,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex},
 };
 use web_time::Duration;
 
@@ -104,14 +104,20 @@ impl AuthSession {
     }
 }
 
-static CURRENT: OnceLock<Arc<AuthSession>> = OnceLock::new();
+static CURRENT: Mutex<Option<Arc<AuthSession>>> = Mutex::new(None);
 
-/// The account this game was started with (set once at start).
+/// The signed-in account: set at start (a desktop launcher's session file) or, in the browser, whenever the
+/// Eaglercraft Online account in use changes (crates/chromium-client/src/eo_account.rs). A join already under
+/// way keeps the session it took.
 pub fn set_current(session: AuthSession) {
-    let _ = CURRENT.set(Arc::new(session));
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(session));
+}
+/// No signed-in account: the game plays offline under the profile's name.
+pub fn clear_current() {
+    *CURRENT.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 pub fn current() -> Option<Arc<AuthSession>> {
-    CURRENT.get().cloned()
+    CURRENT.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Why joining a server through the session service failed, like the
@@ -223,19 +229,39 @@ pub fn join_request(session: &AuthSession, server_hash: &str) -> String {
 /// MinecraftServicesSessionService.joinServer: tell the session service this
 /// account is joining the server whose hash is `server_hash`.
 pub fn join_server(session: &AuthSession, server_hash: &str) -> Result<(), JoinError> {
-    let doc = discovery()?;
-    let url = endpoint(&doc, "session", "join").ok_or(JoinError::Unavailable)?;
-    match agent()
-        .post(&url)
-        .set("Content-Type", "application/json; charset=utf-8")
-        .send_string(&join_request(session, server_hash))
+    // The browser: the page passes the join on through the Eaglercraft Online account server (web/http.js
+    // eoMcJoin), since a page can't reach the session service itself.
+    #[cfg(target_family = "wasm")]
     {
-        Ok(_) => Ok(()),
-        Err(ureq::Error::Status(status, response)) => Err(JoinError::from_response(
-            status,
-            &response.into_string().unwrap_or_default(),
-        )),
-        Err(ureq::Error::Transport(_)) => Err(JoinError::Unavailable),
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        extern "C" {
+            #[wasm_bindgen(js_namespace = globalThis, js_name = eoMcJoin)]
+            fn eo_mc_join(body: &str) -> String;
+        }
+        let answer = eo_mc_join(&join_request(session, server_hash));
+        let (status, body) = answer.split_once('\t').unwrap_or((answer.as_str(), ""));
+        return match status.parse::<u16>().unwrap_or(0) {
+            200..=299 => Ok(()),
+            0 => Err(JoinError::Unavailable),
+            status => Err(JoinError::from_response(status, body)),
+        };
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let doc = discovery()?;
+        let url = endpoint(&doc, "session", "join").ok_or(JoinError::Unavailable)?;
+        match agent()
+            .post(&url)
+            .set("Content-Type", "application/json; charset=utf-8")
+            .send_string(&join_request(session, server_hash))
+        {
+            Ok(_) => Ok(()),
+            Err(ureq::Error::Status(status, response)) => Err(JoinError::from_response(
+                status,
+                &response.into_string().unwrap_or_default(),
+            )),
+            Err(ureq::Error::Transport(_)) => Err(JoinError::Unavailable),
+        }
     }
 }
 
