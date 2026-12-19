@@ -118,6 +118,8 @@ jobs:
   deploy:
     needs: engine
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -134,6 +136,20 @@ jobs:
       # The built game as a download: unzip, run `python3 dev_server.py`, open localhost:8766.
       - name: Local copy
         run: cp web/dev_server.py dist/
+
+      # The built site on the `site` branch too (replaced each build): the Eaglercraft Online deploy script
+      # takes it from there, no GitHub sign-in needed.
+      - name: Site branch
+        if: github.ref == 'refs/heads/chromium-rust-rebrand'
+        run: |
+          cd dist
+          git init -q -b site
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Eaglercraft Online 26.3 site (${GITHUB_SHA::7})"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" site
+          rm -rf .git
 
       - uses: actions/upload-artifact@v4
         with:
