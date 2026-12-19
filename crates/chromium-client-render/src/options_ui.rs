@@ -3020,6 +3020,10 @@ impl OptionsUi {
         vec![Event::Changed]
     }
     /// The pack screen at this GUI size, made on first use.
+    /// The Packs page shows a world's data packs (not resource packs).
+    pub fn showing_data_packs(&self) -> bool {
+        self.data_pack_dir.is_some()
+    }
     fn packs(&mut self, atlas: &HudAtlas, size: (f32, f32)) -> &mut crate::pack_screen::PackScreen {
         let m = crate::screen_draw::Measure(&atlas.font);
         let (w, h) = (size.0 as i32, size.1 as i32);

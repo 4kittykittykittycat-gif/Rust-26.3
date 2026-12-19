@@ -19,6 +19,7 @@ mod flat;
 pub mod relays;
 pub mod wardrobe;
 pub mod accounts;
+pub mod realms;
 #[cfg(test)]
 mod tests;
 pub mod world_management;
@@ -139,6 +140,7 @@ pub enum Mode {
     Relays(relays::Relays),
     /// Eaglercraft Online accounts: the profile, Java and Offline (the title screen's Accounts button).
     Accounts(accounts::Accounts),
+    Realms(realms::Realms),
     /// SafetyScreen: the warning before the first Multiplayer click, with its
     /// "Do not show this screen again" box.
     MultiplayerWarning {
@@ -866,10 +868,9 @@ impl Title {
                         true,
                         4,
                     ),
-                    // Realms is Mojang's service; its place holds the Wardrobe.
-                    b(cx - 100.0, y + 48.0, 200.0, "Wardrobe", true, WARDROBE),
-                    // Eaglercraft Online accounts, as in the 1.14.4 game.
-                    b(cx - 100.0, y + 72.0, 200.0, "Accounts", true, ACCOUNTS),
+                    // Realms (Eaglercraft Online's, through the Realms hub) and Edit Profile, as in the 1.14.4 game.
+                    b(cx - 100.0, y + 48.0, 98.0, "Realms", true, REALMS),
+                    b(cx + 2.0, y + 48.0, 98.0, "Edit Profile", true, WARDROBE),
                     b(
                         cx - 100.0,
                         y + 96.0,
@@ -1117,6 +1118,11 @@ impl Title {
                 .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
                 .collect(),
             Mode::Accounts(screen) => screen
+                .buttons(w, h)
+                .into_iter()
+                .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
+                .collect(),
+            Mode::Realms(screen) => screen
                 .buttons(w, h)
                 .into_iter()
                 .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
@@ -1604,6 +1610,17 @@ impl Title {
                     );
                 }
             }
+            Mode::Realms(screen) => {
+                screen.draw(atlas, batch);
+                self.caret.borrow_mut().draw(
+                    batch,
+                    atlas,
+                    (realms::CODE_FIELD, &screen.code, realms::CODE_MAX),
+                    realms::Realms::code_rect(w, h),
+                    screen.focused,
+                    self.started,
+                );
+            }
             Mode::Relays(screen) => {
                 screen.draw(atlas, batch);
                 self.caret.borrow_mut().draw(
@@ -1755,22 +1772,32 @@ impl Title {
             }
             (Mode::Main, Some(2)) => Action::Quit,
             (Mode::Main, Some(WARDROBE)) => {
-                // In the Eaglercraft Online launcher the Wardrobe is the launcher's own.
-                if crate::eo_account::in_launcher() {
-                    crate::eo_account::open_launcher("wardrobe");
-                } else {
-                    self.mode = Mode::Wardrobe(wardrobe::Wardrobe::open());
-                }
+                // Always the game's own Edit Profile (name, skin, cape, Java sign-in), never the launcher's page.
+                self.mode = Mode::Wardrobe(wardrobe::Wardrobe::open());
                 Action::None
             }
-            (Mode::Main, Some(ACCOUNTS)) => {
-                self.mode = Mode::Accounts(accounts::Accounts::open());
+            (Mode::Main, Some(REALMS)) => {
+                self.mode = Mode::Realms(realms::Realms::open());
                 Action::None
             }
             (Mode::Accounts(screen), Some(id)) => {
                 if screen.click(id) {
-                    self.mode = Mode::Main;
+                    // back to Edit Profile, which shows the account now in use
+                    self.mode = Mode::Wardrobe(wardrobe::Wardrobe::open());
                 }
+                Action::None
+            }
+            (Mode::Realms(screen), Some(id)) => match screen.click(id) {
+                Some(Some(address)) => Action::Connect { address },
+                Some(None) => {
+                    self.mode = Mode::Main;
+                    Action::None
+                }
+                None => Action::None,
+            },
+            (Mode::Realms(screen), None) => {
+                let [fx, fy, fw, fh] = realms::Realms::code_rect(w, h);
+                screen.focused = crate::ui::hovered((x, y), fx, fy, fw, fh);
                 Action::None
             }
             (Mode::Accounts(screen), None) => {
@@ -1780,7 +1807,9 @@ impl Title {
                 Action::None
             }
             (Mode::Wardrobe(screen), Some(id)) => {
-                if screen.click(id) {
+                if id == wardrobe::SIGN_IN {
+                    self.mode = Mode::Accounts(accounts::Accounts::open());
+                } else if screen.click(id) {
                     self.mode = Mode::Main;
                 }
                 Action::None
@@ -2135,6 +2164,7 @@ impl Title {
             Mode::Wardrobe(screen) if screen.focused => Some(wardrobe::Wardrobe::name_rect(w)),
             Mode::Relays(screen) if screen.focused => Some(screen.field_rect(w)),
             Mode::Accounts(screen) if screen.focused => screen.name_rect(w),
+            Mode::Realms(screen) if screen.focused => Some(realms::Realms::code_rect(w, h)),
             _ => None,
         }
     }
@@ -2218,6 +2248,13 @@ impl Title {
         if let Mode::Relays(screen) = &mut self.mode {
             screen.add();
             return Action::None;
+        }
+        // Enter joins the typed realm code.
+        if let Mode::Realms(screen) = &mut self.mode {
+            return match screen.join_code() {
+                Some(Some(address)) => Action::Connect { address },
+                _ => Action::None,
+            };
         }
         // Enter uses the typed Offline name.
         if let Mode::Accounts(screen) = &mut self.mode {
@@ -2409,11 +2446,11 @@ fn wrapped(atlas: &HudAtlas, text: &str, width: f32) -> Vec<String> {
 }
 const SEARCH: crate::clipboard::FieldId = ("world.search", 0);
 /// The update shown on the title screen: U1, U2, ... (each release goes up by one).
-pub const EO_UPDATE: &str = "U1";
+pub const EO_UPDATE: &str = "U2";
 /// The title screen's Wardrobe button (where vanilla has Realms).
 const WARDROBE: u8 = 98;
 /// The title screen's Accounts button (Eaglercraft Online accounts).
-const ACCOUNTS: u8 = 99;
+const REALMS: u8 = 99;
 const EDIT_NAME: crate::clipboard::FieldId = ("world.edit-name", 0);
 const WORLD_NAME: crate::clipboard::FieldId = ("world.name", 0);
 const WORLD_SEED: crate::clipboard::FieldId = ("world.seed", 0);
@@ -2449,6 +2486,9 @@ fn caret_field<'a>(
         }
         Mode::Accounts(screen) if screen.focused => {
             Some((accounts::NAME_FIELD, &mut screen.name, accounts::NAME_MAX))
+        }
+        Mode::Realms(screen) if screen.focused => {
+            Some((realms::CODE_FIELD, &mut screen.code, realms::CODE_MAX))
         }
         Mode::CreateFlat { flat, .. } if flat.page == flat::Page::Presets && flat.share_focused => {
             Some((FLAT_SHARE, &mut flat.share, 1230))

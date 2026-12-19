@@ -1,4 +1,4 @@
-//! The Wardrobe (the title screen's button where Realms was): the offline profile's
+//! Edit Profile (the title screen's button beside Realms): the offline profile's
 //! name, skin and cape, in the spirit of Eaglercraft's Edit Profile screen. Skins are the
 //! nine vanilla defaults, wide or slim, and pictures the player adds (`chromium-skins/`);
 //! capes are the player's own (`chromium-capes/`). Done saves the choice beside
@@ -27,6 +27,8 @@ pub const DELETE: u8 = 207;
 pub const TURN: u8 = 208;
 pub const DONE: u8 = 209;
 pub const CANCEL: u8 = 210;
+/// Sign in with Microsoft: the Accounts screen (Java, Offline, the Eaglercraft Online profile), as in 1.14.4.
+pub const SIGN_IN: u8 = 211;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Skin {
@@ -363,6 +365,7 @@ impl Wardrobe {
             (x + 180.0, 142.0, 20.0, ">".into(), true, CAPE_NEXT),
             (x, 166.0, 98.0, "Add Cape...".into(), cfg!(target_family = "wasm"), ADD_CAPE),
             (x + 102.0, 166.0, 98.0, delete.into(), can_delete, DELETE),
+            (x, 190.0, 200.0, "Sign in with Microsoft".into(), true, SIGN_IN),
             (
                 px,
                 py + ph + 4.0,
@@ -472,9 +475,12 @@ impl Wardrobe {
     pub fn draw(&self, atlas: &HudAtlas, batch: &mut HudBatch) {
         let (w, h) = (batch.width.ceil(), batch.height.ceil());
         crate::ui::menu_background(batch, atlas, 0.0, 0.0, w, h, false);
-        let title = "Wardrobe";
+        let title = "Edit Profile";
         let tw = HudBatch::text_width(atlas, title);
         batch.text(atlas, title, ((w - tw) / 2.0).floor(), 15.0, u32::MAX, true);
+        let account = format!("Current Account: {}", crate::eo_account::label());
+        let aw = HudBatch::text_width(atlas, &account);
+        batch.text(atlas, &account, ((w - aw) / 2.0).floor(), 26.0, rgba(160, 160, 160, 255), true);
 
         let [px, py, pw, ph] = Self::preview_box(w);
         // The preview stands on the darker panel inventory screens use.
@@ -502,7 +508,9 @@ impl Wardrobe {
         }
         let note = "Only you see your skin and cape on offline-mode servers";
         let nw = HudBatch::text_width(atlas, note);
-        batch.text(atlas, note, ((w - nw) / 2.0).floor(), h - 42.0, rgba(128, 128, 128, 255), true);
+        if h - 42.0 > 214.0 {
+            batch.text(atlas, note, ((w - nw) / 2.0).floor(), h - 42.0, rgba(128, 128, 128, 255), true);
+        }
     }
 }
 

@@ -617,6 +617,7 @@ impl Game<'_> {
             Mode::Wardrobe(screen) => json!({ "mode": "wardrobe", "name": screen.name }),
             Mode::Relays(_) => json!({ "mode": "relays" }),
             Mode::Accounts(_) => json!({ "mode": "accounts" }),
+            Mode::Realms(_) => json!({ "mode": "realms" }),
         }
     }
 

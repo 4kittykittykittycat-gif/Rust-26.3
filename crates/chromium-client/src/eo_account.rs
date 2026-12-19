@@ -13,6 +13,10 @@ pub(crate) mod page {
     extern "C" {
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoInLauncher)]
         pub fn in_launcher() -> bool;
+        #[wasm_bindgen(js_namespace = globalThis, js_name = eoRealmHostOpen)]
+        pub fn realm_host_open();
+        #[wasm_bindgen(js_namespace = globalThis, js_name = eoRealmHostClose)]
+        pub fn realm_host_close();
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoOpenLauncher)]
         pub fn open_launcher(page: &str);
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoAccountRev)]
@@ -43,6 +47,8 @@ pub(crate) mod page {
 }
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod page {
+    pub fn realm_host_open() {}
+    pub fn realm_host_close() {}
     pub fn in_launcher() -> bool {
         false
     }
@@ -98,6 +104,16 @@ pub fn current() -> Option<Current> {
 /// The game runs inside the Eaglercraft Online launcher: accounts and the Wardrobe are the launcher's.
 pub fn in_launcher() -> bool {
     page::in_launcher()
+}
+
+/// The pause menu's Realms: the page's realm panel (realms.js), over the game.
+pub fn open_realm_host() {
+    page::realm_host_open();
+}
+
+/// Leaving the world closes its realm.
+pub fn close_realm_host() {
+    page::realm_host_close();
 }
 
 /// The launcher's own page (`wardrobe` or `accounts`), over the game.
@@ -174,7 +190,8 @@ fn apply() {
             Err(e) => log::warn!("Eaglercraft Online: account skin not used: {e}"),
         }
     }
-    if in_launcher() || kind == "java" {
+    // an Offline account chosen in the game keeps the cape picked in Edit Profile
+    if (in_launcher() && kind != "offline") || kind == "java" {
         // The launcher's Wardrobe decides the cape (none is a choice too); a Java account wears none here.
         let cape = match page::cape().filter(|b| !b.is_empty()) {
             Some(png) => match keep(&dir, CAPE_LIBRARY, "eo-account-cape.png", &png) {

@@ -17,6 +17,8 @@ let log = () => {};
 let rev = 1;
 // The account the game plays as: {kind: 'default'|'offline'|'java', name, uuid, token, slim, skin, cape}
 let current = null;
+// In the launcher: the launcher's account, used whenever no account of this game is chosen.
+let launcherAccount = null;
 const bump = () => { rev++; };
 
 // ---- The launcher ----
@@ -45,7 +47,7 @@ if (launcherOrigin) {
     const a = d.account;
     const kind = a.kind === 'java' || a.kind === 'offline' ? a.kind : 'default';
     const name = String(a.name || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
-    current = {
+    launcherAccount = {
       kind, name,
       uuid: String(a.uuid || '').replace(/-/g, ''),
       token: kind === 'java' && d.token ? String(d.token) : '',
@@ -54,13 +56,13 @@ if (launcherOrigin) {
       skin: bytesOf(d.skin),
       cape: bytesOf(d.cape),
     };
-    log('INFO', `account from the launcher: ${kind} ${name}${current.token ? ' (signed in)' : ''}`);
-    bump();
+    log('INFO', `account from the launcher: ${kind} ${name}${launcherAccount.token ? ' (signed in)' : ''}`);
+    if (!activeId()) { current = launcherAccount; bump(); }
   });
   const ask = () => window.parent.postMessage({type: 'eo:account:get'}, launcherOrigin);
   ask();
   // a Java session runs out after a day: ask again well before
-  setInterval(() => { if (current && current.kind === 'java') ask(); }, 6 * 3600 * 1000);
+  setInterval(() => { if (launcherAccount && launcherAccount.kind === 'java') ask(); }, 6 * 3600 * 1000);
 }
 
 // ---- This browser's own accounts (outside the launcher) ----
@@ -108,9 +110,9 @@ async function renew(a) {
 
 let localError = '';
 async function useLocal() {
-  if (launcherOrigin) return;
+  // an account chosen in this game (Java or Offline) comes first; otherwise the launcher's
   const a = list().find(x => x.id === activeId());
-  if (!a) { current = null; bump(); return; }
+  if (!a) { current = launcherAccount; bump(); return; }
   if (a.kind === 'offline') {
     current = {kind: 'offline', name: a.name, uuid: '', token: '', slim: false, skin: null, cape: null};
     bump();
@@ -204,5 +206,5 @@ export function attach(logger) {
   log = logger || log;
   useLocal();
   // a saved Java account's session is renewed before it runs out
-  setInterval(() => { if (!launcherOrigin && current && current.kind === 'java') useLocal(); }, 30 * 60 * 1000);
+  setInterval(() => { if (activeId() && current && current.kind === 'java') useLocal(); }, 30 * 60 * 1000);
 }

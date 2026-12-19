@@ -42,17 +42,27 @@ impl Screen {
 /// `pause_screen_additions` tag (empty in vanilla) falls back to when the
 /// server sent links, a full-width row that pushes the last two rows down.
 /// https://mcsrc.dev/2/26.3/net/minecraft/client/gui/screens/PauseScreen
+/// Eaglercraft Online: in the browser, a world of your own has a Realms row where the server links go.
+fn realms_row(remote: bool, links: bool) -> bool {
+    !remote && !links && cfg!(target_family = "wasm")
+}
+/// The full-width row under the icons: server links, or Realms.
+fn extra_row(remote: bool, links: bool) -> bool {
+    links || realms_row(remote, links)
+}
 fn pause_buttons(
     w: f32,
     h: f32,
     remote: bool,
     links: bool,
 ) -> Vec<(f32, f32, f32, &'static str, u8, bool)> {
+    let realms = realms_row(remote, links);
+    let extra = extra_row(remote, links);
     // GridLayout of two 98px columns (padding 4), aligned at (0.5, 0.25).
-    let (grid_w, grid_h) = (212.0, 166.0 + if links { 24.0 } else { 0.0 });
+    let (grid_w, grid_h) = (212.0, 166.0 + if extra { 24.0 } else { 0.0 });
     let x0 = ((w - grid_w) * 0.5).floor();
     let y0 = ((h - grid_h) * 0.25).floor();
-    let down = if links { 24.0 } else { 0.0 };
+    let down = if extra { 24.0 } else { 0.0 };
     let mut v = vec![
         (x0 + 4.0, y0 + 50.0, 204.0, "menu.returnToGame", 0, true),
         (x0 + 4.0, y0 + 74.0, 98.0, "gui.advancements", 4, true),
@@ -61,6 +71,10 @@ fn pause_buttons(
     if links {
         // CommonDialogData.computeExternalTitle of Dialogs.SERVER_LINKS.
         v.push((x0 + 4.0, y0 + 122.0, 204.0, "menu.server_links", 11, true));
+    }
+    if realms {
+        // Opens the realm panel: Private or Public, the code to share, Close realm.
+        v.push((x0 + 4.0, y0 + 122.0, 204.0, "Realms", 12, true));
     }
     v.extend([
         (x0 + 4.0, y0 + 122.0 + down, 98.0, "menu.options", 1, true),
@@ -165,7 +179,7 @@ impl Game<'_> {
                 tooltip = Some(Text::translate("menu.custom_options.tooltip", &[]));
             }
         }
-        for (i, (x, y, sprite)) in pause_icons(w, h, links).into_iter().enumerate() {
+        for (i, (x, y, sprite)) in pause_icons(w, h, extra_row(self.external_server(), links)).into_iter().enumerate() {
             let active = i == FRIENDS_ICON && friends;
             let hover = ui::hovered(self.cursor, x, y, 20.0, 20.0);
             // The icon has no label: name it for controller focus and the
@@ -217,7 +231,7 @@ impl Game<'_> {
             (b.width, b.height)
         };
         let links = !self.server_links().is_empty();
-        let friends = pause_icons(w, h, links)[FRIENDS_ICON];
+        let friends = pause_icons(w, h, extra_row(self.external_server(), links))[FRIENDS_ICON];
         let hit = pause_buttons(w, h, self.external_server(), links)
             .into_iter()
             .find(|b| b.5 && ui::hovered(self.cursor, b.0, b.1, b.2, 20.0))
@@ -242,7 +256,11 @@ impl Game<'_> {
                 self.links_ui.scroll = 0.0;
                 self.screen = Screen::ServerLinks;
             }
-            Some(2) => self.close_world()?,
+            Some(12) => chromium_client::eo_account::open_realm_host(),
+            Some(2) => {
+                chromium_client::eo_account::close_realm_host();
+                self.close_world()?
+            }
             _ => {}
         }
         if hit.is_some() {

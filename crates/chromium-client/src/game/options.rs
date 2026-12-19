@@ -113,6 +113,17 @@ impl Game<'_> {
         self.refresh_pack_lists();
     }
     pub(super) fn draw_options(&mut self, batch: &mut HudBatch) {
+        // A pack picked in the browser's file picker (Open Pack Folder): the lists are read again, the choices kept.
+        if super::packs::take_added() {
+            let kept = self.ui.options.pack_screen.take().map(|p| p.commit());
+            if !self.ui.options.showing_data_packs() {
+                self.ui.options.pack_infos = super::packs::pack_infos(&self.vanilla_root());
+            }
+            if let Some(kept) = kept {
+                self.ui.options.pack_selection = kept;
+            }
+            self.settings.shader_packs = chromium_client::shader_pack_list::scan(&Self::shader_packs_dir());
+        }
         let mut ui = std::mem::take(&mut self.ui.options);
         ui.draw(&self.settings, batch, &self.gui.atlas, self.cursor);
         self.ui.options = ui;

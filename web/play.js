@@ -13,6 +13,8 @@ import * as resources from './chromium-import.js';
 import * as peer from './peer.js';
 import * as relay from './relay.js';
 import * as wardrobe from './wardrobe.js';
+import * as packs from './packs.js';
+import * as realms from './realms.js';
 
 // The page is up: its own error screen takes over from guard.js.
 window.chromiumReady = true;
@@ -587,6 +589,8 @@ async function boot() {
   relay.attach(module, log);
   // The Wardrobe's Add Skin / Add Cape file picker.
   wardrobe.attach(module);
+  packs.attach(module, log);
+  realms.attach(module, log);
   // Eaglercraft Online accounts: the launcher's account and Wardrobe, or this browser's own Java/Offline accounts
   eoAccounts.attach(log);
 

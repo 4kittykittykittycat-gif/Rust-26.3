@@ -50,6 +50,10 @@ static CURRENT_WORKERS: std::sync::atomic::AtomicU32 = std::sync::atomic::Atomic
 static PENDING_WORKERS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// A WebRTC connection the page dialed (`chromium_peer_join`), for the game to join.
 static PENDING_PEER_JOIN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Realms (realms.js): 1 opens the world to guests from the page, 2 closes it.
+static REALM_REQUEST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// The world a realm can be opened from: "" when none, else its game mode.
+static REALM_WORLD: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 impl log::Log for BrowserLogger {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
         metadata.level() <= log::Level::Info
@@ -253,6 +257,25 @@ impl ApplicationHandler for BrowserHost {
                     notice_js("Leave the world first to join another one.");
                     chromium_client::peer::close(join);
                 }
+            }
+            // Realms: the world opens to guests from the page (as Open to LAN does in a browser)
+            let own_world = game.title.is_none() && !game.external_server();
+            match REALM_REQUEST.swap(0, Ordering::Relaxed) {
+                1 if own_world && game.lan_port().is_none() => {
+                    let settings = super::lan::LanSettings { port: 25565, guest_commands: false, force_game_mode: false };
+                    if let Err(e) = game.lan_open(settings) {
+                        log::warn!("Eaglercraft Online: could not open the realm's world: {e}");
+                    }
+                }
+                2 if game.lan_port().is_some() => game.lan_close(true),
+                _ => {}
+            }
+            if let Ok(mut world) = REALM_WORLD.try_lock() {
+                *world = if own_world {
+                    ["survival", "creative", "adventure", "spectator"][game.level.mode().clamp(0, 3) as usize].to_owned()
+                } else {
+                    String::new()
+                };
             }
             let pending_workers = PENDING_WORKERS.swap(0, Ordering::Relaxed);
             if pending_workers > 0 {
@@ -707,6 +730,34 @@ pub fn chromium_wardrobe_upload(cape: bool, name: &str, data: &[u8]) -> String {
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn chromium_wardrobe_failed(reason: &str) {
     chromium_client::title::wardrobe::upload_failed(reason);
+}
+
+// ---- Realms (realms.js): the world hosted through the Realms hub ----
+
+/// The world a realm can be opened from right now: its game mode, or "" (no world of your own).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_realm_world() -> String {
+    REALM_WORLD.try_lock().map(|w| w.clone()).unwrap_or_default()
+}
+
+/// Open the world to guests from the page (they arrive with `chromium_peer_accept`).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_realm_publish() {
+    REALM_REQUEST.store(1, Ordering::Relaxed);
+}
+
+/// Close the world to guests (the realm closed).
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_realm_unpublish() {
+    REALM_REQUEST.store(2, Ordering::Relaxed);
+}
+
+// ---- Open Pack Folder in the browser: the file picker's files (packs.js) ----
+
+/// A file the player picked for a pack, shader or mod folder. Empty, or why it wasn't added.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_add_file(folder: &str, name: &str, data: &[u8]) -> String {
+    super::packs::add_file(folder, name, data)
 }
 
 // ---- Java servers through a WebSocket relay (chromium_client::relay); the page opens the

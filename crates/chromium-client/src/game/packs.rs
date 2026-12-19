@@ -32,15 +32,61 @@ pub fn packs_dir() -> PathBuf {
 }
 /// `Util.getPlatform().openPath`: the system file manager on the folder.
 pub fn open_folder(dir: &Path) {
-    // A browser has no file manager to open: saves live in the page's storage.
+    // A browser has no file manager to open: a pack, shader or mod folder opens the file picker instead, and
+    // what the player picks is added to that folder (`add_file`, from the page's packs.js).
     #[cfg(target_family = "wasm")]
     {
-        log::info!("Chromium: no file manager in the browser; not opening {}", dir.display());
+        if pick_target(dir) {
+            #[wasm_bindgen::prelude::wasm_bindgen]
+            extern "C" {
+                #[wasm_bindgen(js_namespace = globalThis, js_name = chromiumPickFiles)]
+                fn pick(folder: &str, accept: &str);
+            }
+            let _ = chromium_core::session_io::create_dir_all(dir);
+            let accept = if dir.file_name().is_some_and(|n| n == "chromium-mods") { ".jar,.zip" } else { ".zip" };
+            pick(&dir.to_string_lossy(), accept);
+        } else {
+            log::info!("Chromium: no file manager in the browser; not opening {}", dir.display());
+        }
         return;
     }
     #[cfg(not(target_family = "wasm"))]
     open_folder_native(dir);
 }
+/// The folders the browser's file picker adds to: resource packs, shader packs, mods and a world's data packs.
+fn pick_target(dir: &Path) -> bool {
+    dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+        matches!(n, "resourcepacks" | "shaderpacks" | "chromium-mods" | "datapacks")
+    })
+}
+
+static ADDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A file the player picked for `folder` (one of [`pick_target`]'s), kept there. Empty, or why not.
+pub fn add_file(folder: &str, name: &str, bytes: &[u8]) -> String {
+    let dir = Path::new(folder);
+    if !pick_target(dir) || folder.split(['/', '\\']).any(|part| part == "..") {
+        return format!("Not a pack folder: {folder}");
+    }
+    let name = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
+    if name.is_empty() || name.starts_with('.') || name.len() > 120 {
+        return "That file has no usable name.".into();
+    }
+    if let Err(e) = chromium_core::session_io::create_dir_all(dir)
+        .and_then(|()| chromium_core::session_io::write(dir.join(name), bytes))
+    {
+        return format!("Could not add {name}: {e}");
+    }
+    log::info!("Added {name} to {folder} ({} KiB)", bytes.len() >> 10);
+    ADDED.store(true, std::sync::atomic::Ordering::Release);
+    String::new()
+}
+
+/// True once after a file was added: the pack lists are read again.
+pub fn take_added() -> bool {
+    ADDED.swap(false, std::sync::atomic::Ordering::AcqRel)
+}
+
 #[cfg(not(target_family = "wasm"))]
 fn open_folder_native(dir: &Path) {
     let program = if cfg!(target_os = "windows") {

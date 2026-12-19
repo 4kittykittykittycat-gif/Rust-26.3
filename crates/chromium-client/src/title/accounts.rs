@@ -1,6 +1,6 @@
 //! Accounts (the title screen's button under the Wardrobe), as in the 1.14.4 game: use the Eaglercraft Online
 //! profile, sign in with Java (microsoft.com/link) or play Offline, and switch between saved accounts. Opened from
-//! the Eaglercraft Online launcher, accounts are the launcher's: this screen says so and opens its page.
+//! the Eaglercraft Online launcher too: "Use my Eaglercraft Online profile" goes back to the launcher's account.
 use crate::eo_account::{self, page};
 use crate::hud::{HudAtlas, HudBatch, rgba};
 
@@ -53,11 +53,6 @@ impl Accounts {
     pub fn buttons(&self, w: f32, h: f32) -> Vec<(f32, f32, f32, String, bool, u8)> {
         let cx = (w / 2.0).floor();
         let mut out = Vec::new();
-        if eo_account::in_launcher() {
-            out.push((cx - 100.0, 76.0, 200.0, "Open Accounts in the launcher".into(), true, LAUNCHER));
-            out.push((cx - 100.0, h - 28.0, 200.0, crate::lang::get_or("gui.done", "Done"), true, DONE));
-            return out;
-        }
         match self.page {
             Page::List => {
                 out.push((cx - 154.0, 48.0, 308.0, "Use my Eaglercraft Online profile".into(), true, PROFILE));
@@ -158,12 +153,6 @@ impl Accounts {
         let gray = rgba(160, 160, 160, 255);
         centered(batch, "Accounts", 15.0, u32::MAX);
         centered(batch, &format!("Current Account: {}", eo_account::label()), 30.0, gray);
-        if eo_account::in_launcher() {
-            centered(batch, "You're playing from the Eaglercraft Online launcher.", 104.0, u32::MAX);
-            centered(batch, "Switch accounts, sign in with Java and change your skin there:", 116.0, gray);
-            centered(batch, "they come into the game straight away.", 128.0, gray);
-            return;
-        }
         let cx = (w / 2.0).floor();
         match self.page {
             Page::List => {
