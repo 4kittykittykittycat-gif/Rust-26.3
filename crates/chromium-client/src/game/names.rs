@@ -190,6 +190,7 @@ impl Game<'_> {
                 None => member,
             }
             .resolve_legacy();
+            let shown = if player { chromium_client::chromium_tag::name(&name, shown) } else { shown };
             let mut lines = Vec::new();
             // EntityRenderer.extractNameTags: the score shows within the
             // below-name distance (10), under the name.

@@ -612,10 +612,13 @@ pub struct Renderer {
 }
 /// Every layer's mip levels, layer major (`first` is the first layer's
 /// index into `settings`), made by `MipmapGenerator`.
-/// Block sprite layers per texture array: the smallest
-/// `max_texture_array_layers` of the GPUs Chromium runs on. Mods add sprites
+/// Block sprite layers per texture array, at most: what desktop GPUs hold. Mods add sprites
 /// past it into more arrays (terrain.wgsl's `sprite`).
 pub(crate) const SPRITE_SPLIT: u32 = 2048;
+/// The layers the opened GPU holds per array, where that is under [`SPRITE_SPLIT`]: WebGPU
+/// promises only 256 (its software adapter and some phones stop there), and vanilla's
+/// sprites then go into several arrays.
+static DEVICE_LAYERS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(SPRITE_SPLIT);
 /// [`SPRITE_SPLIT`], or a smaller split from `CHROMIUM_SPRITE_SPLIT` (dev
 /// only: vanilla's sprites drawn from several arrays must look the same).
 fn sprite_split() -> u32 {
@@ -624,6 +627,7 @@ fn sprite_split() -> u32 {
         .and_then(|v| v.parse().ok())
         .filter(|&n| (1..=SPRITE_SPLIT).contains(&n))
         .unwrap_or(SPRITE_SPLIT)
+        .min(DEVICE_LAYERS.load(std::sync::atomic::Ordering::Relaxed))
 }
 /// Sprite arrays terrain.wgsl binds (`sprites`, `sprites_1`...).
 const SPRITE_ARRAYS: u32 = 8;
@@ -898,10 +902,10 @@ fn describe_adapter(adapter: &wgpu::Adapter) {
         ),
     );
 }
-/// Whether an adapter's texture arrays hold the block textures Chromium puts
-/// in one array.
+/// Whether an adapter's texture arrays hold the block textures, over all the arrays
+/// terrain.wgsl binds.
 fn check_layers(limits: &wgpu::Limits, layers: u32) -> Result<()> {
-    let needed = layers.min(sprite_split());
+    let needed = layers.min(SPRITE_SPLIT).div_ceil(SPRITE_ARRAYS);
     if limits.max_texture_array_layers < needed {
         return Err(format!(
             "GPU supports {} texture layers; {needed} required",
@@ -1136,14 +1140,6 @@ impl Renderer {
         previous: Option<&Self>,
         api: GraphicsApi,
     ) -> Result<Self> {
-        let split = sprite_split();
-        if layers > split * SPRITE_ARRAYS {
-            return Err(format!(
-                "{layers} block textures; Chromium draws at most {}",
-                split * SPRITE_ARRAYS
-            )
-            .into());
-        }
         let Opened {
             instance,
             surface,
@@ -1179,6 +1175,21 @@ impl Renderer {
             }
             None => open_device(&window, offscreen, api, layers).await?,
         };
+        DEVICE_LAYERS.store(
+            device.limits().max_texture_array_layers.clamp(1, SPRITE_SPLIT),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        let split = sprite_split();
+        if layers > split * SPRITE_ARRAYS {
+            return Err(format!(
+                "{layers} block textures; Chromium draws at most {}",
+                split * SPRITE_ARRAYS
+            )
+            .into());
+        }
+        // Textures prepared before the device's layer limit was known are made again.
+        let prepared =
+            prepared.filter(|p| p.sprites.len() == layers.div_ceil(split).max(1) as usize);
         let info = adapter.get_info();
         #[cfg(target_family = "wasm")]
         device.on_uncaptured_error(Arc::new(|error| log::error!("WebGPU validation: {error}")));
@@ -3152,6 +3163,14 @@ impl Renderer {
         self.section_uploads.finish(&encoder);
         Some(encoder.finish())
     }
+    fn draw_clouds(&self, pass: &mut wgpu::RenderPass<'_>, quads: u32) {
+        pass.set_pipeline(&self.cloud_pipeline);
+        pass.set_bind_group(0, &self.entity_group, &[]);
+        pass.set_bind_group(1, &self.cloud_group, &[]);
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.set_vertex_buffer(0, self.cloud_buffer.slice(..));
+        pass.draw_indexed(0..quads * 6, 0, 0..1);
+    }
     /// Draws `count` section draws from `first` with the arena and section
     /// origins bound: one indirect multi-draw, or a loop without it.
     /// Consecutive draws in one arena page share a vertex buffer binding,
@@ -4734,6 +4753,10 @@ impl Renderer {
                 .as_ref()
                 .and_then(|p| p.1.as_ref())
                 .is_some_and(|p| p.has_clouds());
+        let clouds_first = cloud_quads > 0
+            && !pack_draws_clouds
+            && !frame.title
+            && frame.clouds.as_ref().is_some_and(|c| c.camera.y < crate::clouds::BOTTOM);
         let pack_draws_hand = pack_post
             && self
                 .pack_post
@@ -5099,6 +5122,13 @@ impl Renderer {
                 pass.set_vertex_buffer(0, self.debug_line_buffer.slice(..));
                 pass.draw(0..4, debug_depth..debug_depth + debug_top);
             }
+            // Seen from below, the clouds lie behind the glass, ice and water in view, which write
+            // depth: drawn after them, as vanilla does, they are missing wherever something
+            // see-through is in front of them.
+            if clouds_first {
+                self.draw_clouds(&mut pass, cloud_quads);
+                pass.set_bind_group(0, &self.group, &[]);
+            }
             match self.flat.as_ref().filter(|_| flat_frame) {
                 // The pack draws translucent terrain after its deferred programs.
                 _ if pack_draws_water => {}
@@ -5168,12 +5198,8 @@ impl Renderer {
                     0..1,
                 );
             }
-            if cloud_quads > 0 && !pack_draws_clouds {
-                pass.set_pipeline(&self.cloud_pipeline);
-                pass.set_bind_group(0, &self.entity_group, &[]);
-                pass.set_bind_group(1, &self.cloud_group, &[]);
-                pass.set_vertex_buffer(0, self.cloud_buffer.slice(..));
-                pass.draw_indexed(0..cloud_quads * 6, 0, 0..1);
+            if cloud_quads > 0 && !pack_draws_clouds && !clouds_first {
+                self.draw_clouds(&mut pass, cloud_quads);
             }
             // LevelRenderer.executeSeeThrough, after the rest of the world.
             if see_through_quads > 0 {
@@ -6396,5 +6422,22 @@ fn reported(l: chromium_hdr::wayland::Luminances) -> crate::graphics::Reported {
     crate::graphics::Reported {
         paper_white: 203,
         peak: peak.clamp(200, 10_000),
+    }
+}
+
+/// An error scope's result. The browser's main thread may not wait for it (`Atomics.wait` throws there), so there
+/// the error is logged once it is known and the caller goes on as if there were none.
+fn pop_error(scope: wgpu::ErrorScopeGuard) -> Option<wgpu::Error> {
+    #[cfg(not(target_family = "wasm"))]
+    return pollster::block_on(scope.pop());
+    #[cfg(target_family = "wasm")]
+    {
+        let error = scope.pop();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Some(e) = error.await {
+                log::warn!("Chromium: the graphics card's driver refused a shader: {e}");
+            }
+        });
+        None
     }
 }

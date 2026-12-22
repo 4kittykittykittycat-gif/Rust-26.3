@@ -50,7 +50,7 @@ static CURRENT_WORKERS: std::sync::atomic::AtomicU32 = std::sync::atomic::Atomic
 static PENDING_WORKERS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// A WebRTC connection the page dialed (`chromium_peer_join`), for the game to join.
 static PENDING_PEER_JOIN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-/// Realms (realms.js): 1 opens the world to guests from the page, 2 closes it.
+/// Realms (realms.js): 1 opens the world to guests from the page, 3 in Secure Mode, 2 closes it.
 static REALM_REQUEST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 /// The world a realm can be opened from: "" when none, else its game mode.
 static REALM_WORLD: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
@@ -261,13 +261,8 @@ impl ApplicationHandler for BrowserHost {
             // Realms: the world opens to guests from the page (as Open to LAN does in a browser)
             let own_world = game.title.is_none() && !game.external_server();
             match REALM_REQUEST.swap(0, Ordering::Relaxed) {
-                1 if own_world && game.lan_port().is_none() => {
-                    let settings = super::lan::LanSettings { port: 25565, guest_commands: false, force_game_mode: false };
-                    if let Err(e) = game.lan_open(settings) {
-                        log::warn!("Eaglercraft Online: could not open the realm's world: {e}");
-                    }
-                }
-                2 if game.lan_port().is_some() => game.lan_close(true),
+                request @ (1 | 3) if own_world && game.lan_port().is_none() => game.realm_publish(request == 3),
+                2 if game.lan_port().is_some() => game.realm_unpublish(),
                 _ => {}
             }
             if let Ok(mut world) = REALM_WORLD.try_lock() {
@@ -473,7 +468,20 @@ pub async fn start() -> Result<()> {
     log::info!("Browser resource mount complete");
     let root = PathBuf::from("resources");
     status("Building the interface and fonts…");
-    let gui = UiResources::load(&root, &root)?;
+    // With the player's resource packs, as they were when the game was closed.
+    let packs = Settings::load(&player_dir.join("options.txt")).resource_packs;
+    let mut menu_root = super::packs::startup_root(&root, &packs, &[]).unwrap_or_else(|e| {
+        log::warn!("Chromium: resource packs failed to load ({e})");
+        root.clone()
+    });
+    let gui = match UiResources::load(&menu_root, &root) {
+        Err(e) if menu_root != root => {
+            log::warn!("Chromium: resource packs failed to load ({e}); the menu has the default textures");
+            menu_root = root.clone();
+            UiResources::load(&root, &root)?
+        }
+        gui => gui?,
+    };
     log::info!(
         "Browser HUD atlas: {}x{}, {} sprites",
         gui.atlas.width,
@@ -501,7 +509,7 @@ pub async fn start() -> Result<()> {
         settings.simulation_distance = 5;
     }
     let mut menu = startup_menu::StartupMenu::new(&options, None)?;
-    menu.set_root(root.clone(), &settings);
+    menu.set_root(menu_root, &settings);
     chromium_client::lang::set(chromium_client::lang::Language::load(
         &[&chromium_client::resource_io::browser::MountedSource],
         &settings.language,
@@ -742,8 +750,14 @@ pub fn chromium_realm_world() -> String {
 
 /// Open the world to guests from the page (they arrive with `chromium_peer_accept`).
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn chromium_realm_publish() {
-    REALM_REQUEST.store(1, Ordering::Relaxed);
+pub fn chromium_realm_publish(secure: bool) {
+    REALM_REQUEST.store(if secure { 3 } else { 1 }, Ordering::Relaxed);
+}
+
+/// The world is on the screen with no menu over it: the realm's picture can be taken.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_realm_scene() -> bool {
+    PLAYING_UNPAUSED.load(Ordering::Relaxed)
 }
 
 /// Close the world to guests (the realm closed).

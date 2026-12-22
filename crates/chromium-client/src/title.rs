@@ -16,7 +16,7 @@ use std::{
 
 mod create_world;
 mod flat;
-pub mod relays;
+pub mod regions;
 pub mod wardrobe;
 pub mod accounts;
 pub mod realms;
@@ -137,7 +137,7 @@ pub enum Mode {
     /// The offline profile's name, skin and cape (where vanilla has Realms).
     Wardrobe(wardrobe::Wardrobe),
     /// The browser's WebSocket relays for Java servers (from Multiplayer).
-    Relays(relays::Relays),
+    Regions(regions::Regions),
     /// Eaglercraft Online accounts: the profile, Java and Offline (the title screen's Accounts button).
     Accounts(accounts::Accounts),
     Realms(realms::Realms),
@@ -549,6 +549,9 @@ impl Title {
         if let Mode::Multiplayer(screen) = &mut self.mode {
             return screen.drag(cursor.1, size);
         }
+        if let Mode::Realms(screen) = &mut self.mode {
+            return screen.drag(cursor.1, size);
+        }
         if let Mode::CreateFlat { flat, .. } = &mut self.mode {
             flat::drag(flat, cursor, size);
             return;
@@ -568,6 +571,9 @@ impl Title {
         if let Mode::Multiplayer(screen) = &mut self.mode {
             screen.release();
         }
+        if let Mode::Realms(screen) = &mut self.mode {
+            screen.release();
+        }
         if let Mode::CreateFlat { flat, .. } = &mut self.mode {
             flat::release(flat);
         }
@@ -580,6 +586,14 @@ impl Title {
         }
         if let Mode::Multiplayer(screen) = &mut self.mode {
             screen.wheel(delta, cursor, size);
+            return;
+        }
+        if let Mode::Realms(screen) = &mut self.mode {
+            screen.wheel(delta, cursor, size);
+            return;
+        }
+        if let Mode::Wardrobe(screen) = &mut self.mode {
+            screen.wheel(delta, size.1.ceil());
             return;
         }
         if let Mode::CreateFlat { flat, .. } = &mut self.mode {
@@ -869,43 +883,30 @@ impl Title {
                         4,
                     ),
                     // Realms (Eaglercraft Online's, through the Realms hub) and Edit Profile, as in the 1.14.4 game.
-                    b(cx - 100.0, y + 48.0, 98.0, "Realms", true, REALMS),
-                    b(cx + 2.0, y + 48.0, 98.0, "Edit Profile", true, WARDROBE),
+                    b(cx - 100.0, y + 48.0, 200.0, "Realms", true, REALMS),
+                    b(cx + 2.0, y + 84.0, 98.0, "Edit Profile", true, WARDROBE),
                     b(
                         cx - 100.0,
-                        y + 96.0,
+                        y + 84.0,
                         98.0,
                         &lang::get_or("menu.options", "Options..."),
                         true,
                         3,
                     ),
-                    b(
-                        cx + 2.0,
-                        y + 96.0,
-                        98.0,
-                        &lang::get_or("menu.quit", "Quit Game"),
-                        true,
-                        2,
-                    ),
                 ];
-                // CommonButtons' icon buttons; Chromium's Join a Friend (an
-                // invite code) sits behind vanilla's Friends button.
-                for (i, (key, plain, id, icon)) in [
-                    ("gui.friends.open", "Friends", 5, "friends/friends"),
-                    ("options.language", "Language...", 6, "icon/language"),
-                    (
+                // Language left of Options, Accessibility right of Edit Profile.
+                for (x, (key, plain, id, icon)) in [
+                    (cx - 124.0, ("options.language", "Language...", 6, "icon/language")),
+                    (cx + 104.0, (
                         "options.accessibility",
                         "Accessibility Settings...",
                         7,
                         "icon/accessibility",
-                    ),
-                ]
-                .into_iter()
-                .enumerate()
-                {
+                    )),
+                ] {
                     let mut button = b(
-                        cx - 34.0 + i as f32 * 24.0,
-                        y + 72.0,
+                        x,
+                        y + 84.0,
                         20.0,
                         &lang::get_or(key, plain),
                         true,
@@ -1112,7 +1113,7 @@ impl Title {
                 .into_iter()
                 .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
                 .collect(),
-            Mode::Relays(screen) => screen
+            Mode::Regions(screen) => screen
                 .buttons(w, h)
                 .into_iter()
                 .map(|(x, y, bw, label, enabled, id)| b(x, y, bw, &label, enabled, id))
@@ -1213,19 +1214,17 @@ impl Title {
                         ];
                     }
                 }
-                let version = format!("Eaglercraft Online {}", chromium_core::VANILLA_VERSION);
+                let version = format!("Minecraft {} {EO_UPDATE} by maz_35", chromium_core::VANILLA_VERSION);
                 batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
-                batch.text(atlas, &format!("{EO_UPDATE} by maz_35"), 2.0, h - 20.0, u32::MAX, true);
                 // Current Account, as on the 1.14.4 game's title screen.
                 let current = format!("Current Account: {}", crate::eo_account::label());
                 let tw = HudBatch::text_width(atlas, &current);
-                batch.text(atlas, &current, ((w - tw) / 2.0).floor(), (h / 4.0).floor() + 40.0 - 12.0 + 156.0, rgba(160, 160, 160, 255), true);
-                // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
-                // scale, so screenshots and reports say which build they come from.
-                if let Some(nightly) = chromium_core::release::nightly_label() {
-                    batch.text(atlas, &nightly, 2.0, 2.0, u32::MAX, true);
+                batch.text(atlas, &current, ((w - tw) / 2.0).floor(), (h / 4.0).floor() + 156.0, crate::hud::argb(0xFFB0_70C0), true);
+                // Shorter where it would run into the version, as at 320x240.
+                let mut notice = "Copyright Mojang AB. Do not distribute!";
+                if HudBatch::text_width(atlas, notice) + HudBatch::text_width(atlas, &version) + 10.0 > w {
+                    notice = "Copyright Mojang AB";
                 }
-                let notice = "Not affiliated with Mojang or Microsoft";
                 let tw = HudBatch::text_width(atlas, notice);
                 batch.text(atlas, notice, w - tw - 2.0, h - 10.0, u32::MAX, true);
             }
@@ -1599,7 +1598,7 @@ impl Title {
             ),
             Mode::Accounts(screen) => {
                 screen.draw(atlas, batch);
-                if let Some(rect) = screen.name_rect(w) {
+                if let Some(rect) = screen.name_rect(w, h) {
                     self.caret.borrow_mut().draw(
                         batch,
                         atlas,
@@ -1612,36 +1611,24 @@ impl Title {
             }
             Mode::Realms(screen) => {
                 screen.draw(atlas, batch);
-                self.caret.borrow_mut().draw(
-                    batch,
-                    atlas,
-                    (realms::CODE_FIELD, &screen.code, realms::CODE_MAX),
-                    realms::Realms::code_rect(w, h),
-                    screen.focused,
-                    self.started,
-                );
+                if let Some(rect) = screen.code_rect(w, h) {
+                    let field = (realms::CODE_FIELD, screen.code.as_str(), realms::CODE_MAX);
+                    self.caret.borrow_mut().draw(batch, atlas, field, rect, screen.focused, self.started);
+                }
             }
-            Mode::Relays(screen) => {
-                screen.draw(atlas, batch);
-                self.caret.borrow_mut().draw(
-                    batch,
-                    atlas,
-                    (relays::ADD_FIELD, &screen.field, relays::ADD_MAX),
-                    screen.field_rect(w),
-                    screen.focused,
-                    self.started,
-                );
+            Mode::Regions(screen) => {
+                screen.draw(atlas, batch, cursor);
+                if let Some(rect) = screen.field_rect(w, h) {
+                    let field = (regions::WISP_FIELD, screen.field.as_str(), regions::WISP_MAX);
+                    self.caret.borrow_mut().draw(batch, atlas, field, rect, screen.focused, self.started);
+                }
             }
             Mode::Wardrobe(screen) => {
-                screen.draw(atlas, batch);
-                self.caret.borrow_mut().draw(
-                    batch,
-                    atlas,
-                    (wardrobe::NAME_FIELD, &screen.name, wardrobe::NAME_MAX),
-                    wardrobe::Wardrobe::name_rect(w),
-                    screen.focused,
-                    self.started,
-                );
+                screen.draw(atlas, batch, cursor);
+                if let Some(rect) = screen.name_rect(w, h) {
+                    let field = (wardrobe::NAME_FIELD, screen.name.as_str(), wardrobe::NAME_MAX);
+                    self.caret.borrow_mut().draw(batch, atlas, field, rect, screen.focused, self.started);
+                }
             }
         }
         for b in self.buttons(w, h) {
@@ -1708,6 +1695,9 @@ impl Title {
         if let Mode::Multiplayer(screen) = &self.mode {
             screen.draw_tooltip(atlas, batch, cursor);
         }
+        if let Mode::Wardrobe(screen) = &self.mode {
+            screen.draw_list(atlas, batch, cursor);
+        }
         if let Some((slide, toast)) = &self.toast {
             let (title, message) = toast.text();
             let width = HudBatch::text_width(atlas, &title)
@@ -1750,6 +1740,18 @@ impl Title {
                 return (Action::None, true);
             }
         }
+        // Edit Profile's open list lies over its buttons.
+        if let Mode::Wardrobe(screen) = &mut self.mode
+            && screen.press_list((x, y), w, h)
+        {
+            return (Action::None, true);
+        }
+        // Region cards, the skin box and the Capes link sound as buttons do.
+        let pressed = |mode: &mut Mode| match mode {
+            Mode::Regions(screen) => screen.press((x, y), w, h),
+            Mode::Wardrobe(screen) => screen.press((x, y), w, h),
+            _ => false,
+        };
         let hit = self
             .buttons(w, h)
             .into_iter()
@@ -1758,6 +1760,9 @@ impl Title {
         if matches!(self.mode, Mode::CreateFlat { .. }) {
             self.flat_click(x, y, (w, h), hit);
             return (Action::None, hit.is_some());
+        }
+        if hit.is_none() && matches!(self.mode, Mode::Regions(_) | Mode::Wardrobe(_)) {
+            return (Action::None, pressed(&mut self.mode));
         }
         let action = self.click_action(x, y, (w, h), hit);
         // World list selection is silent; launching its selected entry sounds.
@@ -1788,21 +1793,20 @@ impl Title {
                 Action::None
             }
             (Mode::Realms(screen), Some(id)) => match screen.click(id) {
-                Some(Some(address)) => Action::Connect { address },
-                Some(None) => {
+                realms::Outcome::Join(address) => Action::Connect { address },
+                realms::Outcome::Close => {
                     self.mode = Mode::Main;
                     Action::None
                 }
-                None => Action::None,
+                realms::Outcome::None => Action::None,
             },
-            (Mode::Realms(screen), None) => {
-                let [fx, fy, fw, fh] = realms::Realms::code_rect(w, h);
-                screen.focused = crate::ui::hovered((x, y), fx, fy, fw, fh);
-                Action::None
-            }
+            (Mode::Realms(screen), None) => match screen.press((x, y), (w, h)) {
+                realms::Outcome::Join(address) => Action::Connect { address },
+                _ => Action::None,
+            },
             (Mode::Accounts(screen), None) => {
                 screen.focused = screen
-                    .name_rect(w)
+                    .name_rect(w, h)
                     .is_some_and(|[fx, fy, fw, fh]| crate::ui::hovered((x, y), fx, fy, fw, fh));
                 Action::None
             }
@@ -1814,20 +1818,10 @@ impl Title {
                 }
                 Action::None
             }
-            (Mode::Relays(screen), Some(id)) => {
+            (Mode::Regions(screen), Some(id)) => {
                 if screen.click(id) {
                     self.mode = Mode::Multiplayer(crate::multiplayer::Screen::list(&self.saves));
                 }
-                Action::None
-            }
-            (Mode::Relays(screen), None) => {
-                let [fx, fy, fw, fh] = screen.field_rect(w);
-                screen.focused = crate::ui::hovered((x, y), fx, fy, fw, fh);
-                Action::None
-            }
-            (Mode::Wardrobe(screen), None) => {
-                let [fx, fy, fw, fh] = wardrobe::Wardrobe::name_rect(w);
-                screen.focused = crate::ui::hovered((x, y), fx, fy, fw, fh);
                 Action::None
             }
             (Mode::Main, Some(4)) => {
@@ -2080,9 +2074,9 @@ impl Title {
         if let Mode::Accounts(screen) = &mut self.mode {
             screen.poll();
         }
-        // The Multiplayer screen's Relays button.
-        if relays::take_request() && matches!(self.mode, Mode::Multiplayer(_)) {
-            self.mode = Mode::Relays(relays::Relays::open());
+        // The Multiplayer screen's Regions chip.
+        if regions::take_request() && matches!(self.mode, Mode::Multiplayer(_)) {
+            self.mode = Mode::Regions(regions::Regions::open());
         }
         match &mut self.mode {
             Mode::Wardrobe(screen) => {
@@ -2161,10 +2155,10 @@ impl Title {
                 .filter(|(id, _)| id == focus)
                 .map(|(_, rect)| rect),
             Mode::Multiplayer(screen) => screen.focused_box((w, h)),
-            Mode::Wardrobe(screen) if screen.focused => Some(wardrobe::Wardrobe::name_rect(w)),
-            Mode::Relays(screen) if screen.focused => Some(screen.field_rect(w)),
-            Mode::Accounts(screen) if screen.focused => screen.name_rect(w),
-            Mode::Realms(screen) if screen.focused => Some(realms::Realms::code_rect(w, h)),
+            Mode::Wardrobe(screen) if screen.focused => screen.name_rect(w, h),
+            Mode::Regions(screen) if screen.focused => screen.field_rect(w, h),
+            Mode::Accounts(screen) if screen.focused => screen.name_rect(w, h),
+            Mode::Realms(screen) if screen.focused => screen.code_rect(w, h),
             _ => None,
         }
     }
@@ -2244,15 +2238,15 @@ impl Title {
             self.confirm_edit();
             return Action::None;
         }
-        // Enter adds the typed relay.
-        if let Mode::Relays(screen) = &mut self.mode {
-            screen.add();
+        // Enter uses the typed Wisp server.
+        if let Mode::Regions(screen) = &mut self.mode {
+            screen.confirm();
             return Action::None;
         }
         // Enter joins the typed realm code.
         if let Mode::Realms(screen) = &mut self.mode {
-            return match screen.join_code() {
-                Some(Some(address)) => Action::Connect { address },
+            return match screen.confirm() {
+                realms::Outcome::Join(address) => Action::Connect { address },
                 _ => Action::None,
             };
         }
@@ -2304,7 +2298,7 @@ impl Title {
         if let Mode::Wardrobe(screen) = &mut self.mode {
             screen.focused = !screen.focused;
         }
-        if let Mode::Relays(screen) = &mut self.mode {
+        if let Mode::Regions(screen) = &mut self.mode {
             screen.focused = !screen.focused;
         }
         if matches!(self.mode, Mode::Select { .. }) {
@@ -2390,7 +2384,19 @@ impl Title {
         {
             return;
         }
+        // A page of these screens closes before the screen does.
+        let stays = match &mut self.mode {
+            Mode::Regions(screen) => !screen.escape(),
+            Mode::Realms(screen) => !screen.escape(),
+            Mode::Accounts(screen) => !screen.escape(),
+            Mode::Wardrobe(screen) => !screen.escape(),
+            _ => false,
+        };
+        if stays {
+            return;
+        }
         match &self.mode {
+            Mode::Accounts(_) => self.mode = Mode::Wardrobe(wardrobe::Wardrobe::open()),
             Mode::Backup { .. } => {}
             Mode::Edit { world, .. }
             | Mode::Delete { world }
@@ -2410,7 +2416,7 @@ impl Title {
                 }
             }
             Mode::Create { .. } => self.cancel_create(),
-            Mode::Relays(_) => {
+            Mode::Regions(_) => {
                 self.mode = Mode::Multiplayer(crate::multiplayer::Screen::list(&self.saves));
             }
             _ => self.mode = Mode::Main,
@@ -2446,7 +2452,7 @@ fn wrapped(atlas: &HudAtlas, text: &str, width: f32) -> Vec<String> {
 }
 const SEARCH: crate::clipboard::FieldId = ("world.search", 0);
 /// The update shown on the title screen: U1, U2, ... (each release goes up by one).
-pub const EO_UPDATE: &str = "U2";
+pub const EO_UPDATE: &str = "U3";
 /// The title screen's Wardrobe button (where vanilla has Realms).
 const WARDROBE: u8 = 98;
 /// The title screen's Accounts button (Eaglercraft Online accounts).
@@ -2481,8 +2487,8 @@ fn caret_field<'a>(
         Mode::Wardrobe(screen) if screen.focused => {
             Some((wardrobe::NAME_FIELD, &mut screen.name, wardrobe::NAME_MAX))
         }
-        Mode::Relays(screen) if screen.focused => {
-            Some((relays::ADD_FIELD, &mut screen.field, relays::ADD_MAX))
+        Mode::Regions(screen) if screen.focused => {
+            Some((regions::WISP_FIELD, &mut screen.field, regions::WISP_MAX))
         }
         Mode::Accounts(screen) if screen.focused => {
             Some((accounts::NAME_FIELD, &mut screen.name, accounts::NAME_MAX))
@@ -2512,41 +2518,31 @@ mod classic_tests {
             let cx = (w / 2.0).floor();
             let y = (h / 4.0).floor() + 48.0;
             for (id, x, enabled, icon) in [
-                (5, cx - 34.0, true, "friends/friends"),
-                (6, cx - 10.0, true, "icon/language"),
-                (7, cx + 14.0, true, "icon/accessibility"),
+                (6, cx - 124.0, true, "icon/language"),
+                (7, cx + 104.0, true, "icon/accessibility"),
             ] {
                 let b = buttons.iter().find(|b| b.id == id).unwrap();
                 assert_eq!(
                     (b.x, b.y, b.w, b.enabled, b.icon),
-                    (x, y + 72.0, 20.0, enabled, Some((icon, 15.0)))
+                    (x, y + 84.0, 20.0, enabled, Some((icon, 15.0)))
                 );
                 assert_eq!(
-                    title.click(x + 10.0, y + 82.0, (w, h)),
+                    title.click(x + 10.0, y + 94.0, (w, h)),
                     match id {
                         6 => (Action::Language, true),
                         7 => (Action::Accessibility, true),
                         _ => (Action::None, true),
                     }
                 );
-                if id == 5 {
-                    assert!(matches!(
-                        title.mode,
-                        Mode::Multiplayer(crate::multiplayer::Screen::Friend { .. })
-                    ));
-                    title.mode = Mode::Main;
-                }
             }
-            for id in [2, 3] {
-                assert_eq!(buttons.iter().find(|b| b.id == id).unwrap().y, y + 96.0);
-            }
+            assert!(!buttons.iter().any(|b| b.id == 5 || b.label == "Quit Game"));
             // The four-pixel gaps around icons must not activate a button.
             assert_eq!(
-                title.click(cx + 12.0, y + 82.0, (w, h)),
+                title.click(cx - 102.0, y + 94.0, (w, h)),
                 (Action::None, false)
             );
             assert_eq!(
-                title.click(cx + 24.0, y + 92.0, (w, h)),
+                title.click(cx + 102.0, y + 94.0, (w, h)),
                 (Action::None, false)
             );
         }
@@ -2627,7 +2623,7 @@ mod classic_tests {
         assert_eq!(batch.vertices[6].pos, [cx - 64.0, 67.0]);
         assert_eq!(batch.vertices[8].pos, [cx + 64.0, 81.0]);
         assert_eq!(batch.vertices[8].uv, [1.0, 14.0 / 16.0]);
-        for i in 0..3 {
+        for i in 1..3 {
             let quad = batch
                 .vertices
                 .as_chunks::<6>()
@@ -2635,8 +2631,8 @@ mod classic_tests {
                 .iter()
                 .find(|quad| quad[0].uv == [0.25 + i as f32 * 0.125, 0.0])
                 .unwrap();
-            let x = cx - 34.0 + i as f32 * 24.0 + 3.0;
-            let y = (batch.height / 4.0).floor() + 48.0 + 72.0 + 3.0;
+            let x = if i == 1 { cx - 124.0 } else { cx + 104.0 } + 3.0;
+            let y = (batch.height / 4.0).floor() + 48.0 + 84.0 + 3.0;
             assert_eq!(quad[0].pos, [x, y]);
             assert_eq!(quad[2].pos, [x + 15.0, y + 15.0]);
             assert!(quad.iter().all(|v| v.color == u32::MAX));

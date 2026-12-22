@@ -88,11 +88,74 @@ pub mod mounted {
         store.files.insert(name, bytes);
         Ok(())
     }
+    /// Resource packs over the prepared resources: a folder that reads as `base` with some files replaced, added or
+    /// hidden. Nothing is copied: the prepared resources are hundreds of megabytes.
+    struct Layer {
+        root: PathBuf,
+        base: PathBuf,
+        files: BTreeMap<PathBuf, Arc<[u8]>>,
+        hidden: std::collections::BTreeSet<PathBuf>,
+    }
+    static LAYERS: RwLock<Vec<Arc<Layer>>> = RwLock::new(Vec::new());
+    /// `root` becomes `base` with `files` over it and without `hidden` (paths under it). An older `root` is replaced.
+    pub fn layer(
+        root: impl AsRef<Path>,
+        base: impl AsRef<Path>,
+        files: BTreeMap<PathBuf, Vec<u8>>,
+        hidden: std::collections::BTreeSet<PathBuf>,
+    ) -> io::Result<()> {
+        let (root, base) = (path(root.as_ref())?, path(base.as_ref())?);
+        if base.starts_with(&root) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "a layer over itself"));
+        }
+        let files = files.into_iter().map(|(name, bytes)| (name, bytes.into())).collect();
+        let layer = Arc::new(Layer { root, base, files, hidden });
+        loop {
+            // Never a blocking lock, as for the store.
+            match LAYERS.try_write() {
+                Ok(mut layers) => {
+                    layers.retain(|l| l.root != layer.root);
+                    layers.push(layer);
+                    return Ok(());
+                }
+                Err(TryLockError::WouldBlock) => std::hint::spin_loop(),
+                Err(TryLockError::Poisoned(_)) => return Err(io::Error::other("resource layers poisoned")),
+            }
+        }
+    }
+    /// The layer a path is in, and the path under it.
+    fn layered(name: &Path) -> Option<(Arc<Layer>, PathBuf)> {
+        let layers = loop {
+            match LAYERS.try_read() {
+                Ok(layers) => break layers,
+                Err(TryLockError::WouldBlock) => std::hint::spin_loop(),
+                Err(TryLockError::Poisoned(_)) => return None,
+            }
+        };
+        layers.iter().find_map(|l| Some((l.clone(), name.strip_prefix(&l.root).ok()?.to_owned())))
+    }
+    /// Every file under a folder, relative to it.
+    pub fn files_under(name: impl AsRef<Path>) -> io::Result<Vec<PathBuf>> {
+        let name = path(name.as_ref())?;
+        if let Some((layer, rel)) = layered(&name) {
+            let mut all: std::collections::BTreeSet<PathBuf> = files_under(layer.base.join(&rel))?.into_iter().collect();
+            all.retain(|f| !layer.hidden.contains(&rel.join(f)));
+            all.extend(layer.files.keys().filter_map(|f| Some(f.strip_prefix(&rel).ok()?.to_owned())));
+            return Ok(all.into_iter().collect());
+        }
+        let s = read_store()?;
+        let under = s.files.range(name.clone()..).take_while(|(p, _)| p.starts_with(&name));
+        Ok(under.filter_map(|(p, _)| Some(p.strip_prefix(&name).ok()?.to_owned())).collect())
+    }
     pub struct File(io::Cursor<Arc<[u8]>>);
     pub fn is_dir(name: impl AsRef<Path>) -> bool {
         let Ok(name) = path(name.as_ref()) else {
             return false;
         };
+        if let Some((layer, rel)) = layered(&name) {
+            let under = layer.files.range(rel.clone()..).take_while(|(p, _)| p.starts_with(&rel));
+            return under.into_iter().any(|(p, _)| p != &rel) || is_dir(layer.base.join(&rel));
+        }
         read_store().is_ok_and(|s| {
             s.files
                 .range(name.clone()..)
@@ -122,11 +185,8 @@ pub mod mounted {
         }
         pub fn metadata(&self) -> io::Result<Metadata> {
             let directory = is_dir(&self.0);
-            let s = read_store()?;
-            Ok(Metadata {
-                bytes: s.files.get(&self.0).map_or(0, |b| b.len() as u64),
-                directory,
-            })
+            let bytes = if directory { 0 } else { File::open(&self.0)?.0.get_ref().len() as u64 };
+            Ok(Metadata { bytes, directory })
         }
     }
     pub struct Metadata {
@@ -166,8 +226,27 @@ pub mod mounted {
         name: impl AsRef<Path>,
     ) -> io::Result<std::vec::IntoIter<io::Result<DirEntry>>> {
         let name = path(name.as_ref())?;
-        let s = read_store()?;
         let mut children = std::collections::BTreeSet::new();
+        if let Some((layer, rel)) = layered(&name) {
+            if let Ok(base) = read_dir(layer.base.join(&rel)) {
+                for entry in base {
+                    let child = entry?.file_name();
+                    if !layer.hidden.contains(&rel.join(&child)) {
+                        children.insert(name.join(child));
+                    }
+                }
+            }
+            for (p, _) in layer.files.range(rel.clone()..).take_while(|(p, _)| p.starts_with(&rel)) {
+                if let Some(c) = p.strip_prefix(&rel).ok().and_then(|rest| rest.components().next()) {
+                    children.insert(name.join(c));
+                }
+            }
+            if children.is_empty() {
+                return Err(io::ErrorKind::NotFound.into());
+            }
+            return Ok(children.into_iter().map(|p| Ok(DirEntry(p))).collect::<Vec<_>>().into_iter());
+        }
+        let s = read_store()?;
         // Path ordering groups descendants together. Starting at the directory
         // avoids scanning every mounted file for each recursive atlas lookup.
         for (p, _) in s
@@ -202,6 +281,15 @@ pub mod mounted {
         }
         pub fn open(name: impl AsRef<Path>) -> io::Result<Self> {
             let name = path(name.as_ref())?;
+            if let Some((layer, rel)) = layered(&name) {
+                if let Some(bytes) = layer.files.get(&rel) {
+                    return Ok(Self(io::Cursor::new(bytes.clone())));
+                }
+                if layer.hidden.contains(&rel) {
+                    return Err(io::ErrorKind::NotFound.into());
+                }
+                return Self::open(layer.base.join(&rel));
+            }
             let store = read_store()?;
             let bytes = store.files.get(&name).cloned().ok_or_else(|| {
                 io::Error::new(
@@ -226,6 +314,26 @@ pub mod mounted {
     mod tests {
         use super::*;
         use std::io::{Read, Seek};
+        #[test]
+        fn a_layer_reads_as_its_base_with_the_packs_files() {
+            for (name, byte) in [("a.png", 1), ("dir/b.png", 2), ("dir/c.png", 3)] {
+                mount(Path::new("under").join(name), vec![byte]).unwrap();
+            }
+            let files = BTreeMap::from([("a.png".into(), vec![9]), ("new/d.png".into(), vec![8])]);
+            layer("./packs/x", "under", files, ["dir/c.png".into()].into()).unwrap();
+            assert_eq!(read("packs/x/a.png").unwrap(), [9]);
+            assert_eq!(read("packs/x/dir/b.png").unwrap(), [2]);
+            assert_eq!(read("packs/x/new/d.png").unwrap(), [8]);
+            assert!(read("packs/x/dir/c.png").is_err());
+            let list = |dir: &str| -> Vec<_> {
+                read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect()
+            };
+            assert_eq!(list("packs/x"), ["a.png", "dir", "new"]);
+            assert_eq!(list("packs/x/dir"), ["b.png"]);
+            assert!(is_dir("packs/x/new") && is_dir("packs/x/dir") && !is_dir("packs/x/a.png"));
+            assert_eq!(files_under("packs/x").unwrap().len(), 3);
+            assert_eq!(read("under/a.png").unwrap(), [1]);
+        }
         #[test]
         fn readers_have_independent_positions_and_paths_cannot_escape() {
             mount("test/table.bin", vec![1, 2, 3]).unwrap();

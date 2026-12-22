@@ -295,7 +295,60 @@ impl Game<'_> {
                 return Err(error);
             }
         };
-        // Everything loaded: switch over.
+        self.switch_to_pack(root, gui, pack, renderer);
+        Ok(())
+    }
+    /// The browser's `apply_staged_pack`, in two steps: the renderer is built without holding the page's main
+    /// thread up, and `drive_pack_reload` switches over (`apply_built_pack`) once it is there. The picture on the
+    /// canvas stays meanwhile.
+    #[cfg(target_family = "wasm")]
+    pub(super) fn build_staged_pack(&mut self, staged: StagedPack) -> Building {
+        let StagedPack { root, gui, pack, textures } = staged;
+        let out = Building::default();
+        let Some(window) = self.window.clone() else {
+            *out.borrow_mut() = Some(BuiltPack { root, gui, pack, previous: self.renderer.take(), renderer: Ok(None) });
+            return out;
+        };
+        let mut previous = self.renderer.take();
+        if let Some(renderer) = &mut previous {
+            renderer.release_surface();
+        }
+        let (offscreen, api, slot) = (self.options.offscreen, self.settings.chromium.api, out.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let wake = window.clone();
+            let renderer =
+                super::build_renderer_async(window, offscreen, &pack, &gui, previous.as_ref(), Some(textures), api)
+                    .await
+                    .map(Some);
+            *slot.borrow_mut() = Some(BuiltPack { root, gui, pack, previous, renderer });
+            wake.request_redraw();
+        });
+        out
+    }
+    #[cfg(target_family = "wasm")]
+    pub(super) fn apply_built_pack(&mut self, built: BuiltPack) -> chromium_client::Result<()> {
+        let BuiltPack { root, gui, pack, previous, renderer } = built;
+        self.renderer = previous;
+        let renderer = match renderer {
+            Ok(renderer) => renderer,
+            Err(error) => {
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.recreate_surface()?;
+                }
+                return Err(error);
+            }
+        };
+        self.switch_to_pack(root, gui, pack, renderer);
+        Ok(())
+    }
+    /// Everything loaded: switch over.
+    fn switch_to_pack(
+        &mut self,
+        root: PathBuf,
+        gui: UiResources,
+        pack: PackResources,
+        renderer: Option<chromium_client::gfx::Renderer>,
+    ) {
         self.waypoint_styles = chromium_client::locator_bar::WaypointStyles::load(&root);
         self.armor_stand_assets.reload_trims(&root);
         self.random_tick_sections.clear();
@@ -333,7 +386,6 @@ impl Game<'_> {
         self.ui.chat.rescale(&self.gui.atlas);
         // The creative screen survives the reload; item names may not.
         self.creative_screen.forget_items();
-        Ok(())
     }
     /// `Minecraft.reloadResourcePacks`: the reload staged on the spot, then
     /// applied (`PackReload` runs the same two phases across frames).
@@ -342,6 +394,18 @@ impl Game<'_> {
         let staged = self.stage_selected_packs()?;
         self.apply_staged_pack(staged)
     }
+}
+
+/// A pack whose renderer the browser is building (`Game::build_staged_pack`).
+#[cfg(target_family = "wasm")]
+pub(super) type Building = std::rc::Rc<std::cell::RefCell<Option<BuiltPack>>>;
+#[cfg(target_family = "wasm")]
+pub(super) struct BuiltPack {
+    root: PathBuf,
+    gui: UiResources,
+    pack: PackResources,
+    previous: Option<chromium_client::gfx::Renderer>,
+    renderer: chromium_client::Result<Option<chromium_client::gfx::Renderer>>,
 }
 
 /// The CPU half of `reload_selected_packs` (`PackReload` runs it on a

@@ -20,6 +20,7 @@ impl Screen {
             | Self::Advancements
             | Self::WorldOptions
             | Self::Friends
+            | Self::Realm
             | Self::ServerLinks
             | Self::ConfirmLink
             | Self::DialogWarning => true,
@@ -256,9 +257,12 @@ impl Game<'_> {
                 self.links_ui.scroll = 0.0;
                 self.screen = Screen::ServerLinks;
             }
-            Some(12) => chromium_client::eo_account::open_realm_host(),
+            Some(12) => {
+                chromium_client::realm_host::open();
+                self.screen = Screen::Realm;
+            }
             Some(2) => {
-                chromium_client::eo_account::close_realm_host();
+                chromium_client::realm_host::close();
                 self.close_world()?
             }
             _ => {}

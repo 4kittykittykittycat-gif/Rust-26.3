@@ -1,11 +1,31 @@
 //! Vanilla 26.3's CubeMapTexture and CubeMap, separate from the pixel-filtered GUI atlas.
-use crate::{Result, hud::decode};
+use crate::{Result, hud::decode_bytes};
 use glam::Mat4;
 use std::path::Path;
 use wgpu::util::DeviceExt;
 
 /// Native cube order: +X, -X, +Y, -Y, +Z, -Z (CubeMapTexture.SUFFIXES).
 const FACE_ORDER: [u8; 6] = [1, 3, 5, 4, 0, 2];
+
+/// The backup panorama: a plains village in a 26.3 world, taken in this game at 90 degrees a face. The prepared
+/// game data that players get has a plain sky over grey ground in the panorama's place, and the client jar has
+/// one-pixel stand-ins. Minecraft's own comes from the site's `panorama/` folder (`resource_io::browser`), never from
+/// this repository; without that folder this one shows. A resource pack's wins over both.
+const OWN: [&[u8]; 6] = [
+    include_bytes!("panorama/panorama_0.png"),
+    include_bytes!("panorama/panorama_1.png"),
+    include_bytes!("panorama/panorama_2.png"),
+    include_bytes!("panorama/panorama_3.png"),
+    include_bytes!("panorama/panorama_4.png"),
+    include_bytes!("panorama/panorama_5.png"),
+];
+/// The grey scene's file sizes, faces 0 to 5.
+const GREY: [usize; 6] = [672_242, 664_920, 610_661, 607_545, 725_692, 411_807];
+
+/// Pictures that only stand in for a panorama: the grey scene, or the jar's single pixels.
+fn stand_in(files: &[Vec<u8>; 6]) -> bool {
+    std::array::from_fn::<usize, 6, _>(|i| files[i].len()) == GREY || files.iter().all(|f| f.len() < 100)
+}
 
 #[derive(Debug)]
 pub struct Faces {
@@ -15,28 +35,32 @@ pub struct Faces {
 
 impl Faces {
     pub fn load(root: &Path) -> Self {
-        Self::try_load(root).unwrap_or_else(|error| {
-            log::warn!("Chromium: title panorama unavailable ({error})");
-            Self {
-                size: 1,
-                pixels: [96, 110, 111, 255].repeat(6),
-            }
+        let background = root.join("assets/minecraft/textures/gui/title/background");
+        let load = |folder: &Path| Self::read(folder).and_then(|files| Self::build(&files));
+        load(&background).or_else(|_| load(Path::new("panorama"))).unwrap_or_else(|error| {
+            log::info!("Chromium: Eaglercraft Online's backup title panorama ({error})");
+            Self::build(&OWN).unwrap_or(Self { size: 1, pixels: [96, 110, 111, 255].repeat(6) })
         })
     }
 
-    fn try_load(root: &Path) -> Result<Self> {
-        let background = root.join("assets/minecraft/textures/gui/title/background");
+    fn read(folder: &Path) -> Result<[Vec<u8>; 6]> {
+        let mut files: [Vec<u8>; 6] = Default::default();
+        for (face, file) in files.iter_mut().enumerate() {
+            *file = chromium_core::session_io::read(folder.join(format!("panorama_{face}.png")))?;
+        }
+        if stand_in(&files) {
+            return Err("the game data only has a stand-in".into());
+        }
+        Ok(files)
+    }
+
+    fn build(files: &[impl AsRef<[u8]>; 6]) -> Result<Self> {
         let mut size = 0;
         let mut pixels = Vec::new();
         for face in FACE_ORDER {
-            let path = background.join(format!("panorama_{face}.png"));
-            let (w, h, data) = decode(&path)?;
+            let (w, h, data) = decode_bytes(files[face as usize].as_ref())?;
             if w != h || (size != 0 && w != size) {
-                return Err(format!(
-                    "{}: panorama faces must be equally sized squares",
-                    path.display()
-                )
-                .into());
+                return Err(format!("panorama_{face}.png: panorama faces must be equally sized squares").into());
             }
             size = w;
             // CubeMapTexture copies each original image with flipY=true. Keep every texel.
@@ -297,6 +321,18 @@ mod tests {
         }
     }
 
+    fn load_files(root: &Path) -> Result<Faces> {
+        Faces::read(&root.join("assets/minecraft/textures/gui/title/background")).and_then(|files| Faces::build(&files))
+    }
+
+    #[test]
+    fn the_games_own_faces_replace_stand_ins() {
+        assert_eq!(Faces::build(&OWN).unwrap().size, 1024);
+        assert!(stand_in(&GREY.map(|n| vec![0; n])));
+        assert!(stand_in(&[69; 6].map(|n| vec![0; n])));
+        assert!(!stand_in(&[600_000; 6].map(|n| vec![0; n])));
+    }
+
     #[test]
     fn rotation_speed_changes_preserve_position() {
         let mut rotation = Rotation::default();
@@ -309,7 +345,7 @@ mod tests {
     #[test]
     fn original_resolution_texels_and_vanilla_cube_orientation_are_preserved() {
         let f = Fixture::new(1024);
-        let faces = Faces::try_load(&f.0).unwrap();
+        let faces = load_files(&f.0).unwrap();
         assert_eq!(faces.size, 1024);
         assert_eq!(faces.pixels.len(), 6 * 1024 * 1024 * 4);
         // CubeMapTexture's actual layer suffixes, with each source row flipped vertically.
@@ -329,21 +365,15 @@ mod tests {
     #[test]
     fn placeholders_load_and_incomplete_or_mismatched_cubes_fall_back() {
         let f = Fixture::new(1);
-        assert_eq!(Faces::try_load(&f.0).unwrap().size, 1);
-        f.write(5, 2, 1);
-        assert!(
-            Faces::try_load(&f.0)
-                .unwrap_err()
-                .to_string()
-                .contains("equally sized squares")
-        );
-        let fallback = Faces::load(&f.0);
-        assert_eq!(fallback.pixels.len(), 24);
-        f.write(5, 2, 2);
-        assert!(Faces::try_load(&f.0).is_err());
+        assert_eq!(Faces::load(&f.0).size, 1024);
+        let f = Fixture::new(64);
+        assert_eq!(load_files(&f.0).unwrap().size, 64);
+        f.write(5, 65, 64);
+        assert!(load_files(&f.0).unwrap_err().to_string().contains("equally sized squares"));
+        f.write(5, 32, 32);
+        assert!(load_files(&f.0).is_err());
         fs::remove_file(f.background().join("panorama_5.png")).unwrap();
-        assert!(Faces::try_load(&f.0).is_err());
-        assert_eq!(Faces::load(&f.0).size, 1);
+        assert_eq!(Faces::load(&f.0).size, 1024);
     }
 
     #[test]

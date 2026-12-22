@@ -341,7 +341,7 @@ impl TabList {
         let mut max_score = 0;
         let mut entries = Vec::with_capacity(players.len());
         for p in &players {
-            let name = name_for_display(p, i.board).resolve_legacy();
+            let name = crate::chromium_tag::name(&p.name, name_for_display(p, i.board).resolve_legacy());
             max_name = max_name.max(width(&name));
             let mut entry = Entry {
                 name,

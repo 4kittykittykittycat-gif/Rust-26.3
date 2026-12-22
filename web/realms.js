@@ -1,9 +1,10 @@
 // Eaglercraft Online Realms for 26.3, as in the 1.14.4 game.
 //  - Joining: the title screen's Realms lists the public realms (eoRealmsList) and joins <code>.eaglerhost.xyz
 //    through the relay, like any server.
-//  - Hosting: the pause menu's Realms opens this panel. Private or Public opens the world to guests from the page
+//  - Hosting: the pause menu's Realms (the game's own screen, realm_host.rs) opens the world to guests from the page
 //    (the peer pipes the engine has for a world hosted in a browser), then a WebSocket to the Realms hub carries
-//    every player who joins the realm's code into one of those pipes.
+//    every player who joins the realm's code into one of those pipes. Secure Mode and bans are the game's
+//    (realm_guard.rs): this page never sees a password.
 // Realms never carry a world name, only a code. Hub frames: [type u8][stream u32][len u32][data]
 //   to the hub: 1 hello {proto, version, public, mode, max, secure}  3 data  4 close  6 info {players}
 //   from the hub: 5 code {code}  2 open {from}  3 data  4 close
@@ -17,13 +18,14 @@ let log = () => {};
 
 // ---- The public list ----
 const list = {at: 0, text: '', loading: false};
-globalThis.eoRealmsList = () => {
-  if (!list.loading && Date.now() - list.at > 15000) {
+globalThis.eoRealmsList = now => {
+  if (!list.loading && (now || Date.now() - list.at > 15000)) {
     list.loading = true;
     fetch(`${API}/api/realms`, {credentials: 'omit', cache: 'no-store'})
       .then(r => r.json())
       .then(d => {
-        list.text = (d?.realms || []).map(r => [r.code, r.version, r.mode, r.players | 0, r.max | 0, r.secure ? 1 : 0].join('\t')).join('\n');
+        list.text = (d?.realms || []).map(r => [r.code, r.version, r.mode, r.players | 0, r.max | 0, r.secure ? 1 : 0,
+          /^[A-Za-z0-9+/]{4096}$/.test(r.icon || '') ? r.icon : ''].join('\t')).join('\n');
       })
       .catch(() => {})
       .finally(() => { list.at = Date.now(); list.loading = false; });
@@ -32,8 +34,8 @@ globalThis.eoRealmsList = () => {
 };
 
 // ---- Hosting ----
-let host = null; // {ws, code, isPublic, streams: Map(hubStream -> pipeId), timer, error}
-let lastError = '';
+let host = null; // {ws, code, isPublic, secure, streams: Map(hubStream -> pipeId), timer, error}
+let lastError = '', starting = false;
 
 function frame(type, stream, data = new Uint8Array(0)) {
   const f = new Uint8Array(9 + data.length), dv = new DataView(f.buffer);
@@ -62,7 +64,6 @@ function stop(reason) {
   try { engine.chromium_realm_unpublish(); } catch (_) {}
   lastError = reason || '';
   log('INFO', `realm closed${reason ? `: ${reason}` : ''}`);
-  render();
 }
 
 // Bytes the world wrote for each player, to the hub; players' bytes come in onmessage.
@@ -83,23 +84,26 @@ function pump() {
   }
 }
 
-async function start(isPublic) {
-  if (host) return;
+async function start(isPublic, secure) {
+  if (host || starting) return;
+  starting = true;
+  try { await openRealm(isPublic, secure); } finally { starting = false; }
+}
+async function openRealm(isPublic, secure) {
   lastError = '';
   const mode = engine.chromium_realm_world();
-  if (!mode) { lastError = 'Open a world first.'; render(); return; }
-  engine.chromium_realm_publish();
+  if (!mode) { lastError = 'Open a world first.'; return; }
+  engine.chromium_realm_publish(secure);
   // the world opens to guests on the game's next frames
   for (let i = 0; i < 50 && !engine.chromium_peer_hosting(); i++) await new Promise(r => setTimeout(r, 100));
-  if (!engine.chromium_peer_hosting()) { lastError = "The world couldn't be opened to players."; render(); return; }
+  if (!engine.chromium_peer_hosting()) { lastError = "The world couldn't be opened to players."; engine.chromium_realm_unpublish(); return; }
   let ws;
-  try { ws = new WebSocket(HUB); } catch (_) { lastError = "Couldn't reach the Realms server."; render(); return; }
+  try { ws = new WebSocket(HUB); } catch (_) { lastError = "Couldn't reach the Realms server."; engine.chromium_realm_unpublish(); return; }
   ws.binaryType = 'arraybuffer';
-  host = {ws, code: '', isPublic, streams: new Map(), timer: 0, info: 0};
-  render();
+  host = {ws, code: '', isPublic, secure, streams: new Map(), timer: 0, info: 0};
   const opened = setTimeout(() => { if (host?.ws === ws && !host.code) stop("The Realms server didn't answer. Try again."); }, 10000);
   ws.onopen = () => {
-    ws.send(frame(1, 0, json({public: isPublic, proto: PROTOCOL, version: VERSION, mode, max: 8, secure: false})));
+    ws.send(frame(1, 0, json({public: isPublic, proto: PROTOCOL, version: VERSION, mode, max: 8, secure})));
   };
   let acc = new Uint8Array(0);
   ws.onmessage = event => {
@@ -117,18 +121,15 @@ async function start(isPublic) {
         try { host.code = String(JSON.parse(new TextDecoder().decode(body)).code || '').toLowerCase(); } catch (_) {}
         clearTimeout(opened);
         log('INFO', `realm open: ${host.code}.${DOMAIN} (${isPublic ? 'public' : 'private'})`);
-        render();
       } else if (type === 2) {
         const id = engine.chromium_peer_accept();
         if (!id) { send(frame(4, stream)); continue; }
         host.streams.set(stream, id);
-        render();
       } else if (type === 3) {
         const id = host.streams.get(stream);
         if (id !== undefined && !engine.chromium_peer_push(id, body)) closeStream(stream, true);
       } else if (type === 4) {
         closeStream(stream, false);
-        render();
       }
     }
   };
@@ -137,62 +138,41 @@ async function start(isPublic) {
   host.timer = setInterval(pump, 16);
 }
 
-// ---- The panel (pause menu > Realms) ----
-let panel = null;
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'style') e.style.cssText = v; else if (k.startsWith('on')) e[k] = v; else e.setAttribute(k, v);
-  }
-  for (const kid of kids) e.append(kid);
-  return e;
-}
-const BUTTON = 'display:block;width:100%;margin:6px 0;padding:9px 12px;font:600 15px system-ui,sans-serif;color:#fff;background:#3c3c3c;border:2px solid #1e1e1e;border-radius:6px;cursor:pointer';
-
-function render() {
-  if (!panel) return;
-  const body = panel.querySelector('[data-body]');
-  body.replaceChildren();
-  if (!host) {
-    body.append(
-      el('p', {style: 'margin:0 0 10px;color:#bbb'}, 'Open this world as a realm. Players join with its code from Realms on the title screen, on any version.'),
-      el('button', {style: BUTTON, onclick: () => start(false)}, 'Open as Private realm'),
-      el('p', {style: 'margin:0 0 6px;color:#888;font-size:13px'}, 'Only people you give the code to can join.'),
-      el('button', {style: BUTTON, onclick: () => start(true)}, 'Open as Public realm'),
-      el('p', {style: 'margin:0 0 6px;color:#888;font-size:13px'}, 'Listed for everyone in Realms (never with your world\'s name).'),
-    );
-    if (lastError) body.append(el('p', {style: 'color:#ff6b6b'}, lastError));
-  } else if (!host.code) {
-    body.append(el('p', {}, 'Opening your realm…'));
-  } else {
-    const address = `${host.code}.${DOMAIN}`;
-    body.append(
-      el('p', {style: 'margin:0;color:#bbb'}, `${host.isPublic ? 'Public' : 'Private'} realm open. Players join with:`),
-      el('div', {style: 'margin:10px 0;padding:10px;font:700 20px ui-monospace,monospace;color:#ffe066;background:#111;border-radius:6px;text-align:center;user-select:all'}, address),
-      el('button', {style: BUTTON, onclick: () => { navigator.clipboard?.writeText(address).catch(() => {}); }}, 'Copy'),
-      el('p', {style: 'color:#bbb'}, `Players in your realm: ${host.streams.size + 1}`),
-      el('button', {style: BUTTON + ';background:#7a2626', onclick: () => stop('')}, 'Close realm'),
-    );
-  }
-}
-
-function openPanel() {
-  if (panel) { panel.remove(); panel = null; }
-  if (document.pointerLockElement) document.exitPointerLock();
-  panel = el('div', {style: 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)'},
-    el('div', {style: 'width:min(420px,92vw);padding:18px 20px;background:#202020;color:#fff;font:15px system-ui,sans-serif;border:2px solid #555;border-radius:10px;box-shadow:0 10px 40px #000a'},
-      el('h2', {style: 'margin:0 0 10px;font-size:20px'}, 'Realms'),
-      el('div', {'data-body': ''}),
-      el('button', {style: BUTTON + ';background:#2b2b2b', onclick: () => { panel.remove(); panel = null; }}, 'Back to Game')));
-  panel.onclick = e => { if (e.target === panel) { panel.remove(); panel = null; } };
-  document.body.append(panel);
-  render();
-}
-
-globalThis.eoRealmHostOpen = openPanel;
+// ---- For the game's Realms screens (crates/chromium-client/src/realm_host.rs) ----
+globalThis.eoRealmStart = (isPublic, secure) => { start(!!isPublic, !!secure); };
 globalThis.eoRealmHostClose = () => stop('');
+// state (off, opening, open), code, players, public, secure, the last error
+globalThis.eoRealmState = () => [
+  host ? (host.code ? 'open' : 'opening') : starting ? 'opening' : 'off', host?.code || '', host ? host.streams.size + 1 : 0,
+  host?.isPublic ? 1 : 0, host?.secure ? 1 : 0, lastError.replace(/[\t\n]/g, ' '),
+].join('\t');
+globalThis.eoCopy = text => { navigator.clipboard?.writeText(text).catch(() => {}); };
+
+// The world's picture for the public list: 32x32 RGB from the middle of the screen, once per realm, 1.5 seconds
+// after the host is back in the world with no menu open. Read right after a frame is drawn, while the canvas has it.
+let clearSince = 0;
+function picture() {
+  if (!host?.isPublic || !host.code || host.icon) return;
+  if (!engine.chromium_realm_scene()) { clearSince = 0; return; }
+  clearSince ||= performance.now();
+  if (performance.now() - clearSince < 1500) return;
+  const canvas = document.querySelector('body > canvas');
+  if (!canvas?.width) return;
+  host.icon = true;
+  // Above the hotbar and beside the hand.
+  const side = Math.floor(Math.min(canvas.width, canvas.height) * 0.6);
+  const small = Object.assign(document.createElement('canvas'), {width: 32, height: 32});
+  const g = small.getContext('2d', {willReadFrequently: true});
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2.6, side, side, 0, 0, 32, 32);
+  const rgba = g.getImageData(0, 0, 32, 32).data, rgb = new Uint8Array(32 * 32 * 3);
+  for (let i = 0; i < 1024; i++) rgb.set(rgba.subarray(i * 4, i * 4 + 3), i * 3);
+  send(frame(6, 0, json({players: host.streams.size + 1, icon: btoa(String.fromCharCode(...rgb))})));
+}
 
 export function attach(module, logger) {
   engine = module;
   if (logger) log = logger;
+  const drawn = window.chromiumFrame;
+  window.chromiumFrame = () => { drawn?.(); try { picture(); } catch (error) { log('WARN', `realm picture: ${error}`); } };
 }

@@ -15,6 +15,7 @@ pub mod breaking;
 pub mod brewing;
 pub mod camera;
 pub mod chat;
+pub mod chromium_tag;
 pub mod chunk;
 pub mod chunk_map;
 pub mod clouds;

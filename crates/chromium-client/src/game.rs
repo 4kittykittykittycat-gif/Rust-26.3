@@ -191,6 +191,7 @@ mod potions;
 mod powder_snow;
 mod pumpkin;
 mod raids;
+mod realm;
 mod recipe_book;
 mod remote;
 mod remote_chunks;
@@ -677,6 +678,8 @@ enum Screen {
     /// Play with Friends, from the pause menu's Friends button
     /// (`friends_screen`, game/friends.rs).
     Friends,
+    /// Realms: this world as a realm (`realm_host`, game/realm.rs).
+    Realm,
     /// CommandBlockEditScreen (game/command_blocks.rs).
     CommandBlock,
     /// ServerLinksDialogScreen: a server's links (game/server_links.rs).
@@ -6190,6 +6193,7 @@ impl Game<'_> {
                     | Screen::Advancements
                     | Screen::WorldOptions
                     | Screen::Friends
+                    | Screen::Realm
                     | Screen::ServerLinks
                     | Screen::ConfirmLink
                     | Screen::DialogWarning
@@ -6796,6 +6800,7 @@ impl Game<'_> {
             Screen::Advancements => self.draw_advancements(&mut batch),
             Screen::WorldOptions => self.draw_world_options(&mut batch),
             Screen::Friends => self.draw_friends_screen(&mut batch),
+            Screen::Realm => self.draw_realm_screen(&mut batch),
             Screen::ServerLinks => self.draw_server_links(&mut batch),
             Screen::ConfirmLink => self.draw_confirm_link(&mut batch),
             Screen::DialogWarning => self.draw_dialog_warning(&mut batch),
@@ -13025,6 +13030,7 @@ impl Game<'_> {
                 Screen::GameModeSwitcher => self.close_gamemode_switcher(false),
                 Screen::Dead => {}
                 Screen::Stats | Screen::Friends => self.screen = Screen::Paused,
+                Screen::Realm => self.realm_screen_back(),
                 Screen::ServerLinks => self.screen = Screen::Paused,
                 // ConfirmScreen.keyPressed: Escape answers no; both return to
                 // the Server Links screen they came from.
@@ -14058,6 +14064,9 @@ impl ApplicationHandler for Game<'_> {
                         Screen::Friends if pressed && button == MouseButton::Left => {
                             self.friends_screen_click()
                         }
+                        Screen::Realm if pressed && button == MouseButton::Left => {
+                            self.realm_screen_click()
+                        }
                         Screen::CommandBlock if pressed && button == MouseButton::Left => {
                             self.command_block_click()
                         }
@@ -14401,6 +14410,7 @@ impl ApplicationHandler for Game<'_> {
                     self.pad_look(elapsed.as_secs_f32());
                     self.advance_flight();
                     self.tick_world_icon();
+                    self.tick_chromium_tag();
                     let ticked = Instant::now();
                     let rendered = self.render()?;
                     self.apply_cursor_icon();

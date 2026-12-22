@@ -13,10 +13,6 @@ pub(crate) mod page {
     extern "C" {
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoInLauncher)]
         pub fn in_launcher() -> bool;
-        #[wasm_bindgen(js_namespace = globalThis, js_name = eoRealmHostOpen)]
-        pub fn realm_host_open();
-        #[wasm_bindgen(js_namespace = globalThis, js_name = eoRealmHostClose)]
-        pub fn realm_host_close();
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoOpenLauncher)]
         pub fn open_launcher(page: &str);
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoAccountRev)]
@@ -33,22 +29,22 @@ pub(crate) mod page {
         pub fn use_account(id: &str);
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoAccountUseProfile)]
         pub fn use_profile();
-        #[wasm_bindgen(js_namespace = globalThis, js_name = eoAccountRemove)]
-        pub fn remove(id: &str);
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoAccountOffline)]
         pub fn offline(name: &str) -> String;
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoJavaStart)]
         pub fn java_start();
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoJavaCancel)]
         pub fn java_cancel();
+        #[wasm_bindgen(js_namespace = globalThis, js_name = eoJavaOpen)]
+        pub fn open_sign_in();
+        #[wasm_bindgen(js_namespace = globalThis, js_name = eoJavaCopy)]
+        pub fn copy_code();
         #[wasm_bindgen(js_namespace = globalThis, js_name = eoJavaState)]
         pub fn java_state() -> String;
     }
 }
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod page {
-    pub fn realm_host_open() {}
-    pub fn realm_host_close() {}
     pub fn in_launcher() -> bool {
         false
     }
@@ -70,12 +66,13 @@ pub(crate) mod page {
     }
     pub fn use_account(_: &str) {}
     pub fn use_profile() {}
-    pub fn remove(_: &str) {}
     pub fn offline(_: &str) -> String {
         "Accounts are for the browser".into()
     }
     pub fn java_start() {}
     pub fn java_cancel() {}
+    pub fn open_sign_in() {}
+    pub fn copy_code() {}
     pub fn java_state() -> String {
         "idle".into()
     }
@@ -106,30 +103,18 @@ pub fn in_launcher() -> bool {
     page::in_launcher()
 }
 
-/// The pause menu's Realms: the page's realm panel (realms.js), over the game.
-pub fn open_realm_host() {
-    page::realm_host_open();
-}
-
-/// Leaving the world closes its realm.
-pub fn close_realm_host() {
-    page::realm_host_close();
-}
-
 /// The launcher's own page (`wardrobe` or `accounts`), over the game.
 pub fn open_launcher(page: &str) {
     page::open_launcher(page);
 }
 
-/// "Current Account: ..." as the title screen and the Accounts screen show it.
+/// The name the game plays as: "Current Account: ..." on the title screen.
 pub fn label() -> String {
     match current() {
-        Some(c) if c.kind == "java" => format!("{} (Java)", c.name),
-        Some(c) if c.kind == "offline" => format!("{} (Offline)", c.name),
-        Some(c) if !c.name.is_empty() => format!("{} (Eaglercraft Online)", c.name),
+        Some(c) if !c.name.is_empty() => c.name,
         _ => {
             let dir = chromium_core::resource_io::current_dir().unwrap_or_default();
-            format!("{} (Eaglercraft Online)", crate::offline_name::current(&dir))
+            crate::offline_name::current(&dir)
         }
     }
 }

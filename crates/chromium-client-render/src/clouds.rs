@@ -68,6 +68,9 @@ pub fn cells(radius: i32) -> impl Iterator<Item = (i32, i32)> {
     })
 }
 
+/// The clouds' underside.
+pub const BOTTOM: f64 = 192.33;
+
 /// Per-frame cloud inputs. Resources are immutable for the renderer's lifetime:
 /// resource-pack reloads replace the renderer and its cache together.
 pub struct Input<'a> {
@@ -110,7 +113,7 @@ impl Input<'_> {
         z -= (z / th).floor() * th;
         let cell_x = (x / 12.0).floor() as i64;
         let cell_z = (z / 12.0).floor() as i64;
-        let bottom = (192.33 - self.camera.y) as f32;
+        let bottom = (BOTTOM - self.camera.y) as f32;
         let key = MeshKey {
             cell_x,
             cell_z,

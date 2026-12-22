@@ -147,13 +147,13 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A
-          git commit -q -m "Eaglercraft Online 26.3 site (${GITHUB_SHA::7})"
+          git commit -q -m "Eaglercraft Online 26.3 U3 site (${GITHUB_SHA::7})"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" site
           rm -rf .git
 
       - uses: actions/upload-artifact@v4
         with:
-          name: eaglercraft-online-26.3
+          name: eaglercraft-online-26.3-U3
           path: dist
           retention-days: 30
 

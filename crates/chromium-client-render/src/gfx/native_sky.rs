@@ -139,7 +139,7 @@ impl NativeSky {
             &present,
             format,
         );
-        if let Some(e) = pollster::block_on(scope.pop()) {
+        if let Some(e) = super::pop_error(scope) {
             return Err(format!("{}: {e}", stage.file));
         }
         Ok(Self {

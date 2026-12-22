@@ -2,7 +2,7 @@
 //! stored in servers.dat), Add/Edit Server, Direct Connection, and the
 //! Disconnected screen. Entries are pinged in the background like
 //! ServerStatusPinger to show the MOTD, player count and latency.
-use crate::hud::{HudAtlas, HudBatch, rgba};
+use crate::hud::{HudAtlas, HudBatch, argb, rgba};
 use crate::lan::discovery::Scanner;
 use crate::text::{DARK_GRAY, GRAY, Text, format_translation};
 use crate::title::confirm_top;
@@ -244,6 +244,10 @@ fn save_servers(file: &Path, servers: &mut [ServerEntry]) {
 static SAVING: Mutex<()> = Mutex::new(());
 /// Store `icon` on the entries for `address` (OnlineServerEntry.updateServerList).
 fn save_icon(file: &Path, address: &str, icon: Option<String>) {
+    // Top servers are not in servers.dat.
+    if file.as_os_str().is_empty() {
+        return;
+    }
     let _guard = SAVING.lock();
     let mut list = servers::load(file);
     let mut changed = false;
@@ -292,6 +296,9 @@ pub fn add_official_server(game_dir: &Path) -> std::io::Result<()> {
 
 /// The address of list row `index`: the saved servers, then the LAN games.
 fn entry_address(servers: &[ServerEntry], lan: &Scanner, index: usize) -> Option<String> {
+    if index >= TOP {
+        return top_servers().get(index - TOP).map(|s| s.ip.clone());
+    }
     match servers.get(index) {
         Some(s) => Some(s.ip.clone()),
         None => lan
@@ -399,6 +406,137 @@ fn draw_server_icon(
         batch.sprite_scaled(atlas, "misc/unknown_server", x, y, 32.0, 32.0, u32::MAX);
     }
 }
+/// OnlineServerEntry: the icon, name, up to two lines of MOTD, player count and status of a server.
+#[allow(clippy::too_many_arguments)]
+fn draw_entry(
+    atlas: &HudAtlas,
+    batch: &mut HudBatch,
+    server: &ServerEntry,
+    ping: Option<&Ping>,
+    icon: Option<&[u8]>,
+    i: usize,
+    (cx, cy): (f32, f32),
+    millis: u128,
+) {
+    let gray = rgba(128, 128, 128, 255);
+    draw_server_icon(atlas, batch, icon, i, cx, cy);
+    batch.text(atlas, &server.name, cx + 35.0, cy + 1.0, u32::MAX, true);
+    // OnlineServerEntry: up to two lines of MOTD, the
+    // player count left of the status icon, all with
+    // GuiGraphics.text's shadow.
+    let (motd, status, sprite) = match ping {
+        Some(Ping::Ok {
+            motd, players, ms, ..
+        }) => (
+            motd.resolve_legacy(),
+            Ping::player_count(*players),
+            format!(
+                "gui/sprites/server_list/ping_{}",
+                match ms {
+                    0..150 => 5,
+                    150..300 => 4,
+                    300..600 => 3,
+                    600..1000 => 2,
+                    _ => 1,
+                }
+            ),
+        ),
+        Some(Ping::Failed(_)) => (
+            Text::translate("multiplayer.status.cannot_connect", &[])
+                .with_color(0xFF0000),
+            Text::empty(),
+            "gui/sprites/server_list/unreachable".to_owned(),
+        ),
+        _ => {
+            // The pinging bars bounce, offset by the row.
+            let frame = (millis / 100 + i as u128 * 2) & 7;
+            let frame = if frame > 4 { 8 - frame } else { frame };
+            (
+                Text::translate("multiplayer.status.pinging", &[]),
+                Text::empty(),
+                format!("gui/sprites/server_list/pinging_{}", frame + 1),
+            )
+        }
+    };
+    for (n, line) in atlas
+        .font
+        .split(&motd, ROW_WIDTH - 4.0 - 32.0 - 2.0)
+        .iter()
+        .take(2)
+        .enumerate()
+    {
+        batch.text_styled(
+            atlas,
+            line,
+            cx + 35.0,
+            cy + 12.0 + 9.0 * n as f32,
+            gray,
+            true,
+        );
+    }
+    let icon_x = cx + ROW_WIDTH - 4.0 - 15.0;
+    batch.sprite_scaled(atlas, &sprite, icon_x, cy, 10.0, 8.0, u32::MAX);
+    let sw = atlas.font.width_text(&status).ceil();
+    batch.text_styled(
+        atlas,
+        &status,
+        icon_x - sw - 5.0,
+        cy + 1.0,
+        gray,
+        true,
+    );
+}
+
+// ---- Top servers (Eaglercraft Online's, chosen in the panel), above the player's own ----
+/// `selected` for top server `k` is `TOP + k`.
+const TOP: usize = 1 << 20;
+fn top_servers() -> Vec<ServerEntry> {
+    #[cfg(target_family = "wasm")]
+    let list = {
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        extern "C" {
+            #[wasm_bindgen(js_namespace = globalThis, js_name = eoTopServers)]
+            fn page_list() -> Option<String>;
+        }
+        page_list().unwrap_or_default()
+    };
+    #[cfg(not(target_family = "wasm"))]
+    let list = String::new();
+    list.lines().filter_map(|l| l.split_once('\t')).map(|(name, ip)| ServerEntry::new(name, ip)).collect()
+}
+/// How far they push the player's own rows down: two titles and a row each, or nothing.
+fn top_height(top: usize) -> f32 {
+    if top == 0 { 0.0 } else { (top + 2) as f32 * ROW_HEIGHT }
+}
+/// The top server under `(x, y)`.
+fn top_at(top: usize, (x, y): (f32, f32), size: (f32, f32), scroll: f32) -> Option<usize> {
+    let (list_top, bottom, left) = list_area(size.0, size.1);
+    if y < list_top || y >= bottom || x < left || x >= left + ROW_WIDTH {
+        return None;
+    }
+    let row = ((y - list_top - 2.0 + scroll.trunc()) / ROW_HEIGHT).floor() - 1.0;
+    (row >= 0.0 && (row as usize) < top).then_some(row as usize)
+}
+/// A section title with a thin line after it, a short note on the right, or a line under it.
+fn draw_section(atlas: &HudAtlas, batch: &mut HudBatch, (left, y): (f32, f32), text: &str, color: u32, note: &str, empty: &str) {
+    let (x, right) = (left + 2.0, left + ROW_WIDTH - 4.0);
+    let y = if empty.is_empty() { y + 20.0 } else { y + 4.0 };
+    batch.text(atlas, text, x, y, argb(color), true);
+    let mut end = right;
+    if !note.is_empty() {
+        let nx = right - HudBatch::text_width(atlas, note).ceil();
+        batch.text(atlas, note, nx, y, argb(0xFF7F_7F86), true);
+        end = nx - 6.0;
+    }
+    let start = x + HudBatch::text_width(atlas, text).ceil() + 6.0;
+    if end > start {
+        batch.fill(atlas, start, y + 4.0, end - start, 1.0, argb(0x40FF_FFFF));
+    }
+    if !empty.is_empty() {
+        batch.text(atlas, empty, x, y + 13.0, argb(0xFF8A_8A92), true);
+    }
+}
+
 /// `LoadingDotsText.get`.
 fn loading_dots(millis: u128) -> &'static str {
     ["O o o", "o O o", "o o O", "o O o"][(millis / 300 % 4) as usize]
@@ -486,12 +624,13 @@ impl Screen {
         scroll.clamp(
             top,
             bottom,
-            content_height(servers.len(), lan.games().len()),
+            content_height(servers.len(), lan.games().len()) + top_height(top_servers().len()),
         );
+        let amount = scroll.amount.trunc() - top_height(top_servers().len());
         let pings = pings.lock().unwrap();
-        let lines = match ping_tooltip(servers, &pings, size, scroll.amount, cursor) {
+        let lines = match ping_tooltip(servers, &pings, size, amount, cursor) {
             Some(text) => vec![text],
-            None => player_list_tooltip(servers, &pings, size, scroll.amount, cursor, |t| {
+            None => player_list_tooltip(servers, &pings, size, amount, cursor, |t| {
                 atlas.font.width_text(t)
             })
             .unwrap_or_default(),
@@ -587,9 +726,6 @@ impl Screen {
                     ),
                 ]
                 .into_iter()
-                // The browser reaches Java servers through a WebSocket relay: which one,
-                // in the page's relay list (crate::relay::open_settings).
-                .chain(cfg!(target_family = "wasm").then(|| b(5.0, 5.0, 60.0, "Relays", true, 61)))
                 .collect()
             }
             Self::Edit { address, packs, .. } => vec![
@@ -766,7 +902,8 @@ impl Screen {
                 let title = crate::lang::get_or("multiplayer.title", "Play Multiplayer");
                 // The header's StringWidget, centred in its 33 pixels.
                 let tw = HudBatch::text_width(atlas, &title);
-                let tx = ((w - tw.ceil()) / 2.0).floor();
+                // Clear of the Regions chip in the corner, in a narrow window.
+                let tx = ((w - tw.ceil()) / 2.0).floor().max(if cfg!(target_family = "wasm") { crate::title::regions::CHIP_RIGHT + 8.0 } else { 0.0 });
                 batch.text(
                     atlas,
                     &title,
@@ -777,23 +914,58 @@ impl Screen {
                 );
                 let games = lan.games();
                 let (top, bottom, left) = list_area(w, h);
-                let content = content_height(servers.len(), games.len());
+                let tops = top_servers();
+                let lift = top_height(tops.len());
+                let content = content_height(servers.len(), games.len()) + lift;
                 let mut scroll = *scroll;
                 scroll.clamp(top, bottom, content);
                 // AbstractSelectionList.extractWidgetRenderState: background,
                 // the rows clipped to the list, separators, scrollbar.
                 crate::ui::list_background(batch, atlas, top, bottom, false);
                 let first = batch.vertices.len();
+                // Top servers the page has only just brought.
+                let new: Vec<ServerEntry> =
+                    tops.iter().filter(|s| !pings.lock().unwrap().contains_key(&s.ip)).cloned().collect();
+                ping_all(&new, pings, icons, Path::new(""));
                 let pings = pings.lock().unwrap();
                 let icons = icons.lock().unwrap();
                 // The row under the pointer (`isHovered`).
-                let hovered = row_at(servers.len(), games.len(), cursor, (w, h), scroll.amount);
+                let hovered = row_at(servers.len(), games.len(), cursor, (w, h), scroll.amount.trunc() - lift);
                 let millis = chromium_core::resource_io::system_time_now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_millis());
                 let gray = rgba(128, 128, 128, 255);
+                if !tops.is_empty() {
+                    let y = |row: usize| top + 2.0 - scroll.amount.trunc() + row as f32 * ROW_HEIGHT;
+                    draw_section(atlas, batch, (left, y(0)), "Top servers", 0xFFFF_C54A, "Picked by Eaglercraft Online", "");
+                    let hovered = top_at(tops.len(), cursor, (w, h), scroll.amount);
+                    for (k, server) in tops.iter().enumerate() {
+                        let y = y(k + 1);
+                        if y + ROW_HEIGHT < top || y > bottom {
+                            continue;
+                        }
+                        crate::widgets::record_as(&server.name, [left, y, ROW_WIDTH, ROW_HEIGHT], true, crate::widgets::Kind::Row);
+                        if *selected == Some(TOP + k) {
+                            batch.fill(atlas, left, y, ROW_WIDTH, ROW_HEIGHT, u32::MAX);
+                            batch.fill(atlas, left + 1.0, y + 1.0, ROW_WIDTH - 2.0, ROW_HEIGHT - 2.0, argb(0xFF00_0000));
+                        }
+                        let (cx, cy) = (left + 2.0, y + 2.0);
+                        let icon = icons.get(&server.ip).map(|p| p.as_slice());
+                        // Icon slots from the far end: the player's own rows count from the first.
+                        let slot = crate::hud::WORLD_ICON_SLOTS - 1 - k % 24;
+                        draw_entry(atlas, batch, server, pings.get(&server.ip), icon, slot, (cx, cy), millis);
+                        if hovered == Some(k) {
+                            batch.fill(atlas, cx, cy, 32.0, 32.0, 0xA0909090);
+                            let lit = if over_right_half(cursor.0 - cx, cursor.1 - cy) { "_highlighted" } else { "" };
+                            let sprite = format!("gui/sprites/server_list/join{lit}");
+                            batch.sprite_scaled(atlas, &sprite, cx, cy, 32.0, 32.0, u32::MAX);
+                        }
+                    }
+                    let empty = if servers.is_empty() { "Servers you add show up here." } else { "" };
+                    draw_section(atlas, batch, (left, y(tops.len() + 1)), "Your servers", 0xFFE6_E6E6, "", empty);
+                }
                 for (i, row) in rows(servers.len(), games.len()).enumerate() {
-                    let y = top + 2.0 - scroll.amount.trunc() + i as f32 * ROW_HEIGHT;
+                    let y = top + 2.0 - scroll.amount.trunc() + lift + i as f32 * ROW_HEIGHT;
                     if y + ROW_HEIGHT < top || y > bottom {
                         continue;
                     }
@@ -834,73 +1006,8 @@ impl Screen {
                     match row {
                         Row::Server(k) => {
                             let server = &servers[k];
-                            let icon = icons.get(&server.ip);
-                            draw_server_icon(atlas, batch, icon.map(|p| p.as_slice()), i, cx, cy);
-                            batch.text(atlas, &server.name, cx + 35.0, cy + 1.0, u32::MAX, true);
-                            // OnlineServerEntry: up to two lines of MOTD, the
-                            // player count left of the status icon, all with
-                            // GuiGraphics.text's shadow.
-                            let (motd, status, sprite) = match pings.get(&server.ip) {
-                                Some(Ping::Ok {
-                                    motd, players, ms, ..
-                                }) => (
-                                    motd.resolve_legacy(),
-                                    Ping::player_count(*players),
-                                    format!(
-                                        "gui/sprites/server_list/ping_{}",
-                                        match ms {
-                                            0..150 => 5,
-                                            150..300 => 4,
-                                            300..600 => 3,
-                                            600..1000 => 2,
-                                            _ => 1,
-                                        }
-                                    ),
-                                ),
-                                Some(Ping::Failed(_)) => (
-                                    Text::translate("multiplayer.status.cannot_connect", &[])
-                                        .with_color(0xFF0000),
-                                    Text::empty(),
-                                    "gui/sprites/server_list/unreachable".to_owned(),
-                                ),
-                                _ => {
-                                    // The pinging bars bounce, offset by the row.
-                                    let frame = (millis / 100 + i as u128 * 2) & 7;
-                                    let frame = if frame > 4 { 8 - frame } else { frame };
-                                    (
-                                        Text::translate("multiplayer.status.pinging", &[]),
-                                        Text::empty(),
-                                        format!("gui/sprites/server_list/pinging_{}", frame + 1),
-                                    )
-                                }
-                            };
-                            for (n, line) in atlas
-                                .font
-                                .split(&motd, ROW_WIDTH - 4.0 - 32.0 - 2.0)
-                                .iter()
-                                .take(2)
-                                .enumerate()
-                            {
-                                batch.text_styled(
-                                    atlas,
-                                    line,
-                                    cx + 35.0,
-                                    cy + 12.0 + 9.0 * n as f32,
-                                    gray,
-                                    true,
-                                );
-                            }
-                            let icon_x = cx + ROW_WIDTH - 4.0 - 15.0;
-                            batch.sprite_scaled(atlas, &sprite, icon_x, cy, 10.0, 8.0, u32::MAX);
-                            let sw = atlas.font.width_text(&status).ceil();
-                            batch.text_styled(
-                                atlas,
-                                &status,
-                                icon_x - sw - 5.0,
-                                cy + 1.0,
-                                gray,
-                                true,
-                            );
+                            let icon = icons.get(&server.ip).map(|p| p.as_slice());
+                            draw_entry(atlas, batch, server, pings.get(&server.ip), icon, i, (cx, cy), millis);
                             // Hovering the row: the join arrow over the icon
                             // and the move arrows, each highlighted under
                             // the pointer.
@@ -970,6 +1077,9 @@ impl Screen {
                     content,
                     scroll.amount,
                 );
+                if cfg!(target_family = "wasm") {
+                    crate::title::regions::draw_chip(batch, atlas, cursor);
+                }
             }
             Self::Edit {
                 index,
@@ -1223,7 +1333,6 @@ impl Screen {
                     save_servers(&servers_file(saves), servers);
                 }
             }
-            (Self::List { .. }, Some(61)) => crate::relay::open_settings(),
             (Self::List { .. }, Some(45)) => *self = Self::list(saves),
             (Self::List { .. }, Some(46)) => return Outcome::Back,
             (
@@ -1237,18 +1346,32 @@ impl Screen {
                 None,
             ) => {
                 let (w, h) = (w.ceil(), h.ceil());
+                // The Regions chip: which of our Wisp servers Java servers are joined through.
+                if cfg!(target_family = "wasm") && crate::title::regions::over_chip((x, y)) {
+                    crate::relay::open_settings();
+                    return Outcome::None;
+                }
                 let games = lan.games().len();
+                let tops = top_servers();
+                let lift = top_height(tops.len());
                 let (top, bottom, left) = list_area(w, h);
-                let content = content_height(servers.len(), games);
+                let content = content_height(servers.len(), games) + lift;
                 if scroll.press((x, y), left + ROW_WIDTH + 8.0, top, bottom, content) {
                     return Outcome::None;
                 }
-                let row = row_at(servers.len(), games, (x, y), (w, h), scroll.amount);
+                if let Some(k) = top_at(tops.len(), (x, y), (w, h), scroll.amount) {
+                    if *selected == Some(TOP + k) || over_right_half((x - left - 2.0).floor(), 0.0) {
+                        return Outcome::Connect(tops[k].ip.clone());
+                    }
+                    *selected = Some(TOP + k);
+                    return Outcome::None;
+                }
+                let row = row_at(servers.len(), games, (x, y), (w, h), scroll.amount.trunc() - lift);
                 // OnlineServerEntry.mouseClicked: the icon's right half joins,
                 // its left quarters move the server up or down (and keep it
                 // selected).
                 if let Some(Row::Server(k)) = row {
-                    let row_top = top + 2.0 - scroll.amount.trunc() + k as f32 * ROW_HEIGHT;
+                    let row_top = top + 2.0 - scroll.amount.trunc() + lift + k as f32 * ROW_HEIGHT;
                     let (rx, ry) = ((x - left - 2.0).floor(), (y - row_top - 2.0).floor());
                     if over_right_half(rx, ry) {
                         *selected = Some(k);
@@ -1368,7 +1491,7 @@ impl Screen {
         {
             let (top, bottom, _) = list_area(size.0.ceil(), size.1.ceil());
             if cursor.1 >= top && cursor.1 < bottom {
-                let content = content_height(servers.len(), lan.games().len());
+                let content = content_height(servers.len(), lan.games().len()) + top_height(top_servers().len());
                 scroll.wheel(delta, ROW_HEIGHT / 2.0, top, bottom, content);
             }
         }
@@ -1387,7 +1510,7 @@ impl Screen {
                 y,
                 top,
                 bottom,
-                content_height(servers.len(), lan.games().len()),
+                content_height(servers.len(), lan.games().len()) + top_height(top_servers().len()),
             );
         }
     }

@@ -776,6 +776,8 @@ impl Game<'_> {
             return false;
         }
         let text = content.plain();
+        // The Chromium logo before the sender's name.
+        let content = chromium_client::chromium_tag::chat(content);
         // addServerSystemMessage and addClientSystemMessage both carry
         // GuiMessageTag.systemSinglePlayer: the grey bar at the line's left.
         let indicator = (source != chromium_client::chat::ChatSource::Player)

@@ -35,6 +35,7 @@ use std::sync::{Arc, atomic::Ordering};
 
 /// GameEvent types (ClientboundGameEventPacket).
 pub mod chat;
+mod realm;
 
 pub mod game_event {
     pub const START_RAINING: u8 = 1;
@@ -1231,6 +1232,7 @@ impl Hub {
                 self.kick(conn, translatable("disconnect.timeout", &[]));
             }
         }
+        self.realm_tick();
         events
     }
 
@@ -2230,6 +2232,10 @@ impl Hub {
             self.guests[i].inbox_bytes -= bytes;
             budget -= 1;
             let conn = self.guests[i].conn;
+            // Realms Secure Mode: guests log in before they do anything else.
+            let Some(packet) = self.realm_packet(i, packet) else {
+                continue;
+            };
             // ServerPlayer.resetLastActionTime: every handler of a player's
             // own action resets it, movement only when it moved
             // (handlePlayerKnownMovement), PlayerInput once loaded.

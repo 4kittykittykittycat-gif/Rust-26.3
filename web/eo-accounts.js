@@ -2,7 +2,7 @@
 // - Opened from the Eaglercraft Online launcher: the launcher hands over the account in use, its skin and the
 //   Wardrobe's outfit (postMessage "eo:account", only from the launcher's own origin). Java accounts come with a
 //   short-lived Minecraft session made by the account server; the Microsoft sign-in itself never reaches the game.
-//   The title screen's Wardrobe and Accounts buttons open the launcher's own pages.
+//   The launcher decides the account; the Accounts screen opens the launcher's Accounts page.
 // - On its own: Java (microsoft.com/link, through the account server, which this page can reach and Microsoft can't)
 //   and Offline accounts, kept in this browser like the 1.14.4 game keeps them.
 // The game (crates/chromium-client/src/eo_account.rs and title/accounts.rs) reads all of this through the
@@ -70,7 +70,8 @@ function list() {
   try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l.filter(a => a && (a.kind === 'java' || a.kind === 'offline')) : []; } catch (_) { return []; }
 }
 function save(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (_) {} }
-function activeId() { try { return localStorage.getItem(ACTIVE) || ''; } catch (_) { return ''; } }
+// Inside the launcher its account is the one in use: an account of this browser's own never replaces it.
+function activeId() { if (launcherOrigin) return ''; try { return localStorage.getItem(ACTIVE) || ''; } catch (_) { return ''; } }
 function setActive(id) { try { if (id) localStorage.setItem(ACTIVE, id); else localStorage.removeItem(ACTIVE); } catch (_) {} }
 
 const sessions = new Map(); // account id -> {token, expires}
@@ -194,6 +195,9 @@ globalThis.eoAccountOffline = name => {
 };
 globalThis.eoJavaStart = () => { javaStart(); };
 globalThis.eoJavaCancel = () => { sign = {state: 'idle'}; };
+const signInUrl = () => sign.state === 'code' ? `${sign.url}${sign.url.includes('?') ? '&' : '?'}otc=${encodeURIComponent(sign.code)}` : '';
+globalThis.eoJavaOpen = () => { const url = signInUrl(); if (/^https:\/\//.test(url)) window.open(url, '_blank', 'noopener'); };
+globalThis.eoJavaCopy = () => { if (sign.state === 'code') navigator.clipboard?.writeText(sign.code).catch(() => {}); };
 globalThis.eoJavaState = () => {
   switch (sign.state) {
     case 'code': return ['code', sign.code, sign.url].join('\t');

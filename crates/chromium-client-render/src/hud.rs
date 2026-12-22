@@ -518,6 +518,7 @@ impl HudAtlas {
             edition.3 = pixels;
         }
         images.push(("chromium/white".into(), 4, 4, vec![255; 64]));
+        images.extend(crate::chromium_tag::sprites());
         if full {
             Self::slots(&mut images, crate::trims::slot_size(root));
         }
@@ -698,6 +699,11 @@ pub struct EndPortalFill {
 }
 pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
     u32::from(a) << 24 | u32::from(b) << 16 | u32::from(g) << 8 | u32::from(r)
+}
+/// A colour written `0xAARRGGBB`, as the Java versions do.
+pub fn argb(color: u32) -> u32 {
+    let [a, r, g, b] = color.to_be_bytes();
+    rgba(r, g, b, a)
 }
 impl HudBatch {
     /// Window.calculateScale: the largest scale keeping >= 320x240 GUI pixels,

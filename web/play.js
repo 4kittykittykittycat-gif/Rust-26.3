@@ -15,6 +15,7 @@ import * as relay from './relay.js';
 import * as wardrobe from './wardrobe.js';
 import * as packs from './packs.js';
 import * as realms from './realms.js';
+import './tag.js';
 
 // The page is up: its own error screen takes over from guard.js.
 window.chromiumReady = true;
@@ -585,7 +586,7 @@ async function boot() {
     peer.attach(module, log);
     setupPeer();
   }
-  // Java servers: the game's Multiplayer screen connects through a WebSocket relay.
+  // Java servers: the game's Multiplayer screen connects through our Wisp regions.
   relay.attach(module, log);
   // The Wardrobe's Add Skin / Add Cape file picker.
   wardrobe.attach(module);

@@ -1,5 +1,5 @@
-//! Java servers from a browser, through a WebSocket relay (o_xer's 26.x relay protocol:
-//! `wss://<relay>/minecraft?target=<host>:<port>`, raw Minecraft bytes in binary frames).
+//! Java servers from a browser, through our own Wisp servers (Multiplayer > Regions; the
+//! page speaks Wisp to them, web/relay.js).
 //!
 //! A browser has no TCP. The game end of each connection is one end of an in-memory pipe;
 //! the page opens the WebSocket and moves bytes between it and the pipe's other end
@@ -43,9 +43,9 @@ static STATES: Mutex<Option<HashMap<u32, State>>> = Mutex::new(None);
 static BRIDGES: Mutex<Option<HashMap<u32, Pipe>>> = Mutex::new(None);
 static NEXT: AtomicU32 = AtomicU32::new(1);
 
-/// The Multiplayer screen's Relays button: the title screen opens the Relays screen.
+/// The Multiplayer screen's Regions chip: the title screen opens the Regions screen.
 pub fn open_settings() {
-    crate::title::relays::request();
+    crate::title::regions::request();
 }
 
 /// `host:port` as the relay parses it: IPv6 literals in brackets.
@@ -91,7 +91,7 @@ pub fn open(host: &str, port: u16, timeout: Duration) -> Result<(Pipe, String, u
             lock(&STATES).as_mut().map(|s| s.remove(&id));
             lock(&REQUESTS).retain(|(r, _)| *r != id);
             close(id);
-            return Err("Connection timed out: the relay did not answer".into());
+            return Err("Connection timed out: the region did not answer".into());
         }
         chromium_threads::sleep(Duration::from_millis(10));
     }

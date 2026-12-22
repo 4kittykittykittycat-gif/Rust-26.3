@@ -418,6 +418,7 @@ impl Game<'_> {
             Screen::Advancements => "advancements",
             Screen::WorldOptions => "world-options",
             Screen::Friends => "friends",
+            Screen::Realm => "realm",
             Screen::ServerLinks => "server-links",
             Screen::ConfirmLink => "confirm-link",
             Screen::DialogWarning => "dialog-warning",
@@ -615,7 +616,7 @@ impl Game<'_> {
                 json!({ "mode": "multiplayer-warning", "check": check })
             }
             Mode::Wardrobe(screen) => json!({ "mode": "wardrobe", "name": screen.name }),
-            Mode::Relays(_) => json!({ "mode": "relays" }),
+            Mode::Regions(_) => json!({ "mode": "regions" }),
             Mode::Accounts(_) => json!({ "mode": "accounts" }),
             Mode::Realms(_) => json!({ "mode": "realms" }),
         }

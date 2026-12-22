@@ -221,8 +221,13 @@ pub(super) struct PackReload {
     /// The player's own selection (`reload_packs` in the browser), not a server's:
     /// its end does not report to `ServerPacks`.
     user: bool,
-    handle:
+    handle: Option<
         chromium_threads::thread::JoinHandle<std::result::Result<super::packs::StagedPack, String>>,
+    >,
+    /// The browser's renderer for the new pack, filled in once the GPU is done: its main thread
+    /// may not wait for that (`Atomics.wait` throws there).
+    #[cfg(target_family = "wasm")]
+    building: Option<super::packs::Building>,
 }
 
 impl Game<'_> {
@@ -486,7 +491,9 @@ impl Game<'_> {
                 self.server_packs.reload = Some(PackReload {
                     progress,
                     user,
-                    handle,
+                    handle: Some(handle),
+                    #[cfg(target_family = "wasm")]
+                    building: None,
                 });
             }
             Err(e) => {
@@ -502,20 +509,47 @@ impl Game<'_> {
     /// `PackReloadConfig.Callbacks`: applies the staged reload once its
     /// worker is done; on failure the packs active before reload again.
     fn drive_pack_reload(&mut self) {
-        let Some(reload) = &self.server_packs.reload else {
+        let Some(reload) = &mut self.server_packs.reload else {
             return;
         };
-        if !reload.handle.is_finished() {
+        #[cfg(target_family = "wasm")]
+        if let Some(building) = &reload.building {
+            let Some(built) = building.borrow_mut().take() else {
+                return;
+            };
+            let reload = self.server_packs.reload.take().unwrap();
+            let applied = self.apply_built_pack(built).map_err(|e| e.to_string());
+            self.pack_reload_applied(reload.user, applied);
             return;
         }
-        let reload = self.server_packs.reload.take().unwrap();
+        if !reload.handle.as_ref().is_some_and(|h| h.is_finished()) {
+            return;
+        }
         let staged = reload
             .handle
+            .take()
+            .unwrap()
             .join()
             .unwrap_or_else(|_| Err("the pack reload worker panicked".into()));
+        let user = reload.user;
+        #[cfg(target_family = "wasm")]
+        let staged = match staged {
+            Ok(staged) => {
+                let building = self.build_staged_pack(staged);
+                if let Some(reload) = &mut self.server_packs.reload {
+                    reload.building = Some(building);
+                }
+                return;
+            }
+            Err(e) => Err::<super::packs::StagedPack, _>(e),
+        };
+        self.server_packs.reload = None;
         let applied =
             staged.and_then(|staged| self.apply_staged_pack(staged).map_err(|e| e.to_string()));
-        if reload.user {
+        self.pack_reload_applied(user, applied);
+    }
+    fn pack_reload_applied(&mut self, user: bool, applied: std::result::Result<(), String>) {
+        if user {
             if let Err(e) = applied {
                 self.pack_reload_failed(e);
             }

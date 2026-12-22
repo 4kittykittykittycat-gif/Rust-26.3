@@ -21,7 +21,33 @@ impl chromium_client_core::lang::ResourceSource for MountedSource {
 }
 
 pub async fn mount_menu_resources() -> Result<(), wasm_bindgen::JsValue> {
+    mount_panorama().await;
     mount_bundle("menu").await
+}
+/// Minecraft's own title panorama, from `panorama/` beside the page: the site's owner puts it there, since the
+/// prepared game data only has a stand-in for it. Without it the game shows its own (`gfx::panorama`).
+async fn mount_panorama() {
+    async fn face(promise: js_sys::Promise) -> Option<Vec<u8>> {
+        let response: web_sys::Response = JsFuture::from(promise).await.ok()?.dyn_into().ok()?;
+        let buffer = response.ok().then(|| response.array_buffer().ok())??;
+        let bytes = js_sys::Uint8Array::new(&JsFuture::from(buffer).await.ok()?).to_vec();
+        // Some hosts answer a missing file with their index page.
+        bytes.starts_with(b"\x89PNG").then_some(bytes)
+    }
+    let Some(window) = web_sys::window() else { return };
+    let faces: Vec<_> =
+        (0..6).map(|i| window.fetch_with_str(&format!("panorama/panorama_{i}.png"))).collect();
+    let mut files = Vec::new();
+    for promise in faces {
+        files.extend(face(promise).await);
+    }
+    if files.len() == 6 {
+        for (i, bytes) in files.into_iter().enumerate() {
+            let _ = super::mounted::mount(format!("panorama/panorama_{i}.png"), bytes);
+        }
+    } else {
+        log::info!("Browser resources: no panorama/ folder on this site");
+    }
 }
 pub async fn mount_world_resources() -> Result<(), wasm_bindgen::JsValue> {
     mount_bundle("world").await

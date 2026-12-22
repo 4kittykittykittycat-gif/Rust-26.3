@@ -437,6 +437,10 @@ fn junction(_: &Path, _: &Path) -> io::Result<()> {
 /// Build `out` as `vanilla` with the packs' files layered on top (packs in
 /// load order, last wins). Untouched directories are links into vanilla.
 pub fn build_overlay(vanilla: &Path, packs: &[Pack], out: &Path) -> io::Result<()> {
+    // The browser layers the packs in memory: nothing to keep between runs.
+    #[cfg(target_family = "wasm")]
+    return build_overlay_uncached(vanilla, packs, out, &mut cache::Dependencies::default());
+    #[cfg(not(target_family = "wasm"))]
     cache::build(vanilla, packs, out)
 }
 
@@ -446,9 +450,14 @@ fn build_overlay_uncached(
     out: &Path,
     dependencies: &mut cache::Dependencies,
 ) -> io::Result<()> {
+    // In the browser, also what older versions copied into the player's storage for other selections.
+    #[cfg(target_family = "wasm")]
+    fs::remove_dir_all(out.parent().unwrap_or(out))?;
+    #[cfg(not(target_family = "wasm"))]
     if chromium_core::path_status::exists(&(out)) {
         fs::remove_dir_all(out)?;
     }
+    #[cfg(not(target_family = "wasm"))]
     fs::create_dir_all(out)?;
     // Final owner of every overridden file.
     let mut files: BTreeMap<String, (usize, Provided)> = BTreeMap::new();
@@ -529,6 +538,38 @@ fn build_overlay_uncached(
             merged.insert(name.clone(), bytes);
         }
     }
+    #[cfg(target_family = "wasm")]
+    {
+        use chromium_core::resource_io::mounted;
+        let mut over: BTreeMap<PathBuf, Vec<u8>> = BTreeMap::new();
+        for (name, (owner, (path, inner))) in &files {
+            let bytes = match (merged.remove(name), path) {
+                (Some(bytes), _) => Ok(bytes),
+                (None, Some(path)) => chromium_core::session_io::read(path),
+                (None, None) => match zips.get(*owner) {
+                    Some(Some(zip)) => zip.read(inner).map_err(io::Error::other),
+                    _ => continue,
+                },
+            };
+            match bytes {
+                Ok(bytes) => _ = over.insert(name.into(), bytes),
+                Err(e) => log::warn!("Chromium: skipping unreadable pack entry {name}: {e}"),
+            }
+        }
+        let mut gone: BTreeSet<PathBuf> = hidden.iter().map(PathBuf::from).collect();
+        if !filters.is_empty() {
+            for file in mounted::files_under(vanilla)? {
+                let name = file.to_string_lossy().replace('\\', "/");
+                if filters.iter().any(|f| f.blocks(&name)) {
+                    gone.insert(file);
+                }
+            }
+        }
+        gone.retain(|name| !over.contains_key(name));
+        let _ = &touched_dirs;
+        return mounted::layer(out, vanilla, over, gone);
+    }
+    #[cfg(not(target_family = "wasm"))]
     #[allow(clippy::too_many_arguments)]
     fn mirror(
         rel: &str,
@@ -632,6 +673,7 @@ fn build_overlay_uncached(
         }
         Ok(())
     }
+    #[cfg(not(target_family = "wasm"))]
     mirror(
         "",
         vanilla,

@@ -351,7 +351,8 @@ impl Game<'_> {
         motion.flying = g.flying;
         // FireworkRocketItem.use boosts only a gliding player.
         motion.fall_flying = g.fall_flying;
-        motion.invulnerable = motion.may_fly;
+        // A realm guest who has yet to log in can't be hurt.
+        motion.invulnerable = motion.may_fly || chromium_client::realm_guard::waiting(conn);
         let _ = motion.set_health(g.health, false);
         motion.health.food.food = g.food;
         motion.health.food.saturation = g.saturation;

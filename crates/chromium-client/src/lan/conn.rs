@@ -702,7 +702,7 @@ fn serve_login(
 ) -> Result<(), String> {
     let e = |e: chromium_protocol::Error| e.to_string();
     let (id, payload) = c.recv().map_err(e)?;
-    let hello = match login::Serverbound::decode(id, &payload).map_err(e)? {
+    let mut hello = match login::Serverbound::decode(id, &payload).map_err(e)? {
         login::Serverbound::Hello(h) => h,
         _ => return Err("expected a login hello".into()),
     };
@@ -719,6 +719,16 @@ fn serve_login(
             ),
         );
         return Ok(());
+    }
+    // Realms: banned names stay out, and nobody from outside takes the host's name.
+    if !c.is_memory() {
+        match crate::realm_guard::admit(&hello.name) {
+            Ok(name) => hello.name = name,
+            Err(reason) => {
+                login_disconnect(&mut c, &chromium_protocol::text::literal(&reason));
+                return Ok(());
+            }
+        }
     }
     let user = shared
         .config
