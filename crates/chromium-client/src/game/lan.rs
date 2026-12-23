@@ -1286,7 +1286,8 @@ impl Game<'_> {
                 playerdata::store(guest, &mut self.level);
             }
         } else {
-            playerdata::save(guest, &self.world_root);
+            let id = playerdata::file_id(guest.uuid, self.level.player_uuid);
+            playerdata::save(guest, &self.world_root, id);
         }
         self.save_guest_records(host, guest);
     }
@@ -1296,7 +1297,10 @@ impl Game<'_> {
         if host.owner.as_ref().is_some_and(|o| o.uuid == uuid) {
             self.level.player_uuid
         } else {
-            Some(playerdata::uuid_ints(uuid))
+            Some(playerdata::uuid_ints(playerdata::file_id(
+                uuid,
+                self.level.player_uuid,
+            )))
         }
     }
     /// `PlayerAdvancements.save` and `ServerStatsCounter.save` of a network player.
@@ -1839,7 +1843,10 @@ impl Game<'_> {
                 playerdata::apply(g, &level);
                 level.position.is_some()
             }
-            None => playerdata::load(g, &root),
+            None => {
+                let id = playerdata::file_id(g.uuid, self.level.player_uuid);
+                playerdata::load(g, &root, id)
+            }
         };
         if !known || force {
             g.game_mode = default_mode;

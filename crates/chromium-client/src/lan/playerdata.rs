@@ -38,9 +38,21 @@ pub fn exists(world: &Path, uuid: u128) -> bool {
     chromium_core::path_status::is_file(&(path(world, uuid)))
 }
 
-/// Load a guest's saved state, if they have been here before.
-pub fn load(guest: &mut Guest, world: &Path) -> bool {
-    let Some(tag) = read_dat(&path(world, guest.uuid)) else {
+/// The id a guest's files have. The world's own player keeps the file the world names
+/// (`singleplayer_uuid`), whoever hosts it: the first owner's when the world came from
+/// somebody else, or the name "Player"'s. A guest with that very id gets files of their
+/// own, or the two would share, and overwrite, one inventory.
+pub fn file_id(uuid: u128, world_player: Option<[i32; 4]>) -> u128 {
+    if world_player == Some(uuid_ints(uuid)) {
+        !uuid
+    } else {
+        uuid
+    }
+}
+
+/// Load a guest's saved state from the file `id` ([`file_id`]), if they have been here before.
+pub fn load(guest: &mut Guest, world: &Path, id: u128) -> bool {
+    let Some(tag) = read_dat(&path(world, id)) else {
         return false;
     };
     let mut level = Level {
@@ -128,14 +140,14 @@ pub fn apply(guest: &mut Guest, level: &Level) {
     }
 }
 
-/// Save a guest (PlayerDataStorage.save).
-pub fn save(guest: &Guest, world: &Path) {
+/// Save a guest (PlayerDataStorage.save) in the file `id` ([`file_id`]).
+pub fn save(guest: &Guest, world: &Path, id: u128) {
     let mut level = Level {
-        player_uuid: Some(uuid_ints(guest.uuid)),
+        player_uuid: Some(uuid_ints(id)),
         ..Level::default()
     };
     store(guest, &mut level);
-    let file = path(world, guest.uuid);
+    let file = path(world, id);
     if let Some(dir) = file.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -219,6 +231,15 @@ mod tests {
     use crate::lan::{Joined, PlayerSender};
     use chromium_protocol::packets::configuration::ClientInformation;
     use std::sync::{Arc, atomic::AtomicI32, mpsc};
+
+    #[test]
+    fn a_guest_never_shares_the_worlds_players_file() {
+        let host = chromium_protocol::crypto::offline_uuid("Player");
+        let other = chromium_protocol::crypto::offline_uuid("friend1");
+        assert_eq!(file_id(other, Some(uuid_ints(host))), other);
+        assert_eq!(file_id(host, None), host);
+        assert_ne!(file_id(host, Some(uuid_ints(host))), host);
+    }
 
     fn guest() -> Guest {
         let (tx, _rx) = mpsc::channel();

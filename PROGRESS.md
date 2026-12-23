@@ -54,6 +54,8 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-031 | tested with 091afba and the new web files | When the browser's storage is full, saving stops without a word, and what could not be written is lost for good (later writes could then damage the world) | What the storage refuses is kept and tried again in order; a message says it at the top of the screen; leaving the page asks first; deleting a world makes room at once and saving catches up (`session-store.js`, `opfs-worker.js`, `play.js`) |
 | R-032 | tested with 091afba and the new web files | Storage blocked (cookies off, some private windows): the game asks for a folder; a browser that is too old: "CompileError: unknown type form" | Both now say in one sentence what is wrong and what to do (`play.js`, `i18n.js`) |
 | R-033 | tested with 091afba and the new web files | Sound goes on when the tab is in the background | Quiet while the tab is out of sight, back afterwards (`play.js`) |
+| R-034 | only compiled | A realm's guest has the host's inventory, and the two overwrite each other: when the world came from that guest (exported and given to a friend), or the guest is called "Player" | The world's own player keeps the file named in `singleplayer_uuid`, whoever hosts. A guest with that id now has files of their own (`playerdata::file_id`) |
+| R-035 | only compiled | `/execute if items … diamond[count=6]` is never true | `count` works with `=` as with `~` (`game/commands.rs`) |
 
 ## Common bugs, checked in the local build of this commit (26.3 Rust)
 Keyboard: no key reaches the page, copy and paste with the outside, accents and other alphabets: passed. Worlds: killed browser, two tabs

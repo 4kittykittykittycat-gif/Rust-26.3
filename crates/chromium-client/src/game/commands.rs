@@ -2791,8 +2791,11 @@ impl Game<'_> {
                 format!("minecraft:{id}")
             };
             let present = components.get(&id.as_str().into());
-            let result = match term[split..].chars().next() {
-                Some('=') => {
+            let sign = term[split..].chars().next();
+            // `count` is no component: both signs test the stack's size.
+            let counted = id == "minecraft:count" && sign.is_some();
+            let result = match sign {
+                Some('=') if !counted => {
                     let value = chromium_world::nbt::parse_snbt(term[split + 1..].trim())
                         .ok()
                         .map(|(t, _)| t);
@@ -2804,7 +2807,7 @@ impl Game<'_> {
                         _ => false,
                     }
                 }
-                Some('~') => {
+                Some(_) => {
                     // Sub-predicates: `count` and component predicates.
                     let value = chromium_world::nbt::parse_snbt(term[split + 1..].trim())
                         .ok()
@@ -2833,7 +2836,7 @@ impl Game<'_> {
                         _ => false,
                     }
                 }
-                _ => present.is_some(),
+                None => present.is_some(),
             };
             result != negated
         };

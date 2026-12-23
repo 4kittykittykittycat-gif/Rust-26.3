@@ -1506,7 +1506,7 @@ impl Game<'_> {
         log("INFO", "Saving players");
         if let Some(h) = self.lan.as_mut() {
             for g in &h.hub.guests {
-                chromium_client::lan::playerdata::save(g, &self.world_root);
+                chromium_client::lan::playerdata::save(g, &self.world_root, g.uuid);
             }
         }
         if let Some(h) = self.lan.as_ref() {
