@@ -65,8 +65,28 @@ async function post(server, name) {
   });
 }
 
+// The player's own logo: always there, since they play on this client. Its colour is the one the account server gave
+// last, kept on this device.
+const MINE = 'chromium.tag.v1';
+function own(name) {
+  let kind = '';
+  try { kind = localStorage.getItem(MINE) || ''; } catch (_) { /* no storage: gray */ }
+  return /^\w{2,16}$/.test(name) ? `${name.toLowerCase()}:${kind === 'owner' || kind === 'media' ? kind : 'player'}` : '';
+}
+function withOwn(out, name) {
+  const mine = own(name), at = mine.slice(0, mine.indexOf(':') + 1);
+  if (!mine) return out;
+  const said = out.split('\n').find(line => line.startsWith(at));
+  if (said) {
+    if (said !== mine) try { localStorage.setItem(MINE, said.slice(at.length)); } catch (_) { /* no storage */ }
+    return out;
+  }
+  return out ? `${out}\n${mine}` : mine;
+}
+
 // server address (or empty), name in game; "name:kind" lines (kind: owner, media, player)
-globalThis.eoTag = (address, name) => {
+globalThis.eoTag = (address, name) => withOwn(others(address, name), name);
+const others = (address, name) => {
   const key = serverKey(address), now = Date.now();
   if (key !== S.key) { S.key = key; S.out = ''; S.at = 0; S.wait = 0; }
   if (!token() && !launcher) return S.out = '';

@@ -670,8 +670,7 @@ impl Game<'_> {
 
 impl Game<'_> {
     /// `Hud.extractTabList`: the player list while the player-list key is
-    /// held. A local world shows it with a joined LAN guest or a `list`
-    /// objective.
+    /// held, in a local world too.
     pub(super) fn draw_tab_list(&mut self, batch: &mut HudBatch) {
         use chromium_client::tab_list::{self, TabInputs};
         // Player heads and the player list both draw from the same skin
@@ -710,7 +709,6 @@ impl Game<'_> {
         let has_objective = self.score.board.display_objective(sb::SLOT_LIST).is_some();
         let shown = tab_list::visible(
             key,
-            self.has_singleplayer_server(),
             players.len(),
             has_objective,
         );
@@ -860,7 +858,7 @@ mod tab_list_tests {
         let mut guests = vec![guest(2, "Alex")];
         let players = local_tab_players(me.clone(), &guests);
         assert_eq!(players.as_slice(), std::slice::from_ref(&me));
-        assert!(!tab_list::visible(true, true, players.len(), false));
+        assert!(tab_list::visible(true, players.len(), false));
 
         guests[0].placed = true;
         let players = local_tab_players(me.clone(), &guests);
@@ -868,14 +866,13 @@ mod tab_list_tests {
         assert_eq!(players[0], me);
         assert_eq!(players[1].uuid, 2);
         assert_eq!(players[1].name, "Alex");
-        assert!(tab_list::visible(true, true, players.len(), false));
-        assert!(!tab_list::visible(false, true, players.len(), false));
+        assert!(tab_list::visible(true, players.len(), false));
+        assert!(!tab_list::visible(false, players.len(), false));
 
         guests.clear();
         let players = local_tab_players(me, &guests);
         assert_eq!(players.len(), 1);
-        assert!(!tab_list::visible(true, true, players.len(), false));
-        assert!(tab_list::visible(true, true, players.len(), true));
+        assert!(tab_list::visible(true, players.len(), true));
     }
 
     #[test]

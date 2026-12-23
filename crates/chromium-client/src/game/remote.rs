@@ -186,7 +186,7 @@ pub(super) struct Remote {
     players: HashMap<u128, String>,
     /// `ClientPacketListener.playerInfoMap` as player-list entries, and
     /// which of them are listed.
-    tab_players: HashMap<u128, chromium_client::tab_list::TabPlayer>,
+    pub(super) tab_players: HashMap<u128, chromium_client::tab_list::TabPlayer>,
     /// Each listed profile's unpacked `textures` property.
     skin_textures: HashMap<u128, chromium_client::skins::Textures>,
     /// The skin texture each profile's players show, once its download is ready.
@@ -777,7 +777,7 @@ impl Game<'_> {
         }
         let text = content.plain();
         // The Chromium logo before the sender's name.
-        let content = chromium_client::chromium_tag::chat(content);
+        let content = self.with_chromium_logo(content);
         // addServerSystemMessage and addClientSystemMessage both carry
         // GuiMessageTag.systemSinglePlayer: the grey bar at the line's left.
         let indicator = (source != chromium_client::chat::ChatSource::Player)

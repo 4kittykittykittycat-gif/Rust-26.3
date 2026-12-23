@@ -630,6 +630,7 @@ impl Game<'_> {
         if !self.ui.chat.shows(source) {
             return;
         }
+        let text = self.with_chromium_logo(text);
         let focused = self.screen == Screen::Chat;
         self.ui.chat.add(
             &self.gui.atlas,

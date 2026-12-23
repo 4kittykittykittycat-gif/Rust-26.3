@@ -2,7 +2,7 @@
 //! play on Chromium Client, in the tab list, in chat and over heads. Red logo: owner, pink: media, gray: everyone
 //! else. Who is on this server comes from the page (web/tag.js, `eoTag`). The logo is an inline picture in the
 //! text, so it keeps its own colours whatever the name's are.
-use crate::text::{InlineObject, Span, Style, Text};
+use crate::text::{ClickEvent, InlineObject, Span, Style, Text};
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
@@ -115,29 +115,122 @@ pub fn name(name: &str, shown: Text) -> Text {
     }
 }
 
-/// The sender in a chat line's plain text: the last tagged name before the first `:` or `>`
-/// (`<name> hi`, `[VIP] name: hi`).
-fn sender(text: &str) -> Option<Tag> {
-    if text.starts_with("You whisper") {
-        return None;
+/// Chat formats are long, but the sender is never further in than this many characters.
+const SEARCHED: usize = 160;
+/// How near after the sender's name the end of the "who" part is, past a level or a title.
+const NEAR: usize = 40;
+/// The first word after a name in news about a player ("maz_35 joined the game"), which isn't chat.
+const NEWS: &[&str] = &[
+    "joined", "left", "quit", "was", "died", "has", "made", "completed", "reached", "fell", "drowned", "burned", "blew",
+    "hit", "tried", "went", "walked", "suffocated", "starved", "froze", "withered", "discovered", "experienced",
+    "didn't", "connected", "disconnected", "logged", "voted", "earned", "unlocked",
+];
+
+/// Whether a sign that ends a sender's name is in `text`: a colon, a bracket, or any arrow or pointer.
+fn ends(text: &[char]) -> bool {
+    text.iter().any(|&c| {
+        matches!(c, ':' | '>' | '»' | '›' | '\u{2190}'..='\u{21ff}' | '\u{2794}'..='\u{27be}' | '\u{25b6}'..='\u{25ba}')
+    })
+}
+
+/// Whether the name at `start..end` is who sent `line`. After the end of somebody else's name ("<someone> ...") only
+/// a name with an end of its own is.
+fn is_sender(line: &[char], start: usize, end: usize) -> bool {
+    if start >= line.len() {
+        return false;
     }
-    let end = text.char_indices().take(80).find(|(_, c)| matches!(c, ':' | '>' | '»' | '›' | '→'))?.0;
-    let mut plain = String::new();
-    let mut chars = text[..end].chars();
-    while let Some(c) = chars.next() {
-        if c == '§' {
-            chars.next();
-            plain.push(' ');
-        } else {
-            plain.push(c);
+    if ends(&line[end..line.len().min(end + NEAR)]) {
+        return true;
+    }
+    let after: String = line[end..].iter().collect();
+    let word = after.strip_prefix(' ').and_then(|a| a.split(|c: char| !c.is_alphabetic() && c != '\'').next());
+    !ends(&line[..start]) && !word.is_some_and(|w| NEWS.contains(&w.to_ascii_lowercase().as_str()))
+}
+
+fn is_name(name: &str) -> bool {
+    (2..=16).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The player's name a piece of text carries: its "/msg name" click, or what Shift-click types.
+fn marked(style: &Style) -> Option<String> {
+    if let Some(ClickEvent::SuggestCommand(c) | ClickEvent::RunCommand(c)) = &style.click {
+        let mut words = c.trim_start_matches('/').split_whitespace();
+        let command = words.next().unwrap_or_default().to_ascii_lowercase();
+        if matches!(command.as_str(), "tell" | "msg" | "w" | "m" | "whisper" | "message" | "pm" | "dm" | "t")
+            && let Some(name) = words.next().filter(|n| is_name(n))
+        {
+            return Some(name.to_owned());
         }
     }
-    plain.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').filter(|w| !w.is_empty()).filter_map(tag_of).next_back()
+    style.insertion.clone().filter(|i| is_name(i))
+}
+
+/// Who sent a chat line, whatever ranks, arrows and colours are around the name: the first player here (`online`)
+/// in it, by a clickable name (which finds nicknames too) or by its words.
+fn sender(line: &Text, online: &dyn Fn(&str) -> bool) -> Option<String> {
+    let mut said: Vec<char> = Vec::new();
+    let mut found: Option<(String, usize, usize)> = None;
+    for span in &line.spans {
+        let from = said.len();
+        let mut chars = span.text.chars();
+        while let Some(c) = chars.next() {
+            if c == '§' {
+                chars.next();
+            } else {
+                said.push(c);
+            }
+        }
+        if found.is_none()
+            && !span.text.trim().is_empty()
+            && let Some(name) = marked(&span.style).filter(|n| online(n))
+        {
+            found = Some((name, from, said.len()));
+        }
+    }
+    said.truncate(SEARCHED);
+    if said.starts_with(&['Y', 'o', 'u', ' ', 'w', 'h', 'i', 's', 'p', 'e', 'r']) {
+        return None;
+    }
+    let mut start = None;
+    for i in 0..=said.len() {
+        if said.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_') {
+            start.get_or_insert(i);
+            continue;
+        }
+        let Some(from) = start.take() else { continue };
+        if found.as_ref().is_some_and(|f| f.1 <= from) {
+            break;
+        }
+        let word: String = said[from..i].iter().collect();
+        if is_name(&word) && online(&word) {
+            return is_sender(&said, from, i).then_some(word);
+        }
+    }
+    let (name, from, to) = found?;
+    is_sender(&said, from, to.min(said.len())).then_some(name)
+}
+
+/// The logo in front of a tab list entry: by the player's name, or in a list a server makes up (entries like
+/// "slot_3") by a name in what it shows.
+pub fn in_tab_list(name: &str, shown: Text) -> Text {
+    let tag = tag_of(name).or_else(|| {
+        shown.plain().split(|c: char| !c.is_ascii_alphanumeric() && c != '_').find_map(tag_of)
+    });
+    match tag {
+        Some(tag) => before(tag, shown),
+        None => shown,
+    }
+}
+
+/// Whether anyone's logo is known: chat isn't searched for one otherwise.
+pub fn any() -> bool {
+    let here = HERE.lock().unwrap_or_else(PoisonError::into_inner);
+    here.as_ref().is_some_and(|(_, names)| !names.is_empty())
 }
 
 /// A chat line from the server, with the sender's logo in front. Logos other people put in their text are taken
-/// out, so nobody can fake a tag.
-pub fn chat(mut line: Text) -> Text {
+/// out, so nobody can fake a tag. `online`: whether a player of that name is here.
+pub fn chat(mut line: Text, online: &dyn Fn(&str) -> bool) -> Text {
     let fake = |s: &Span| {
         matches!(&s.style.inline_object, Some(InlineObject::Atlas { sprite, .. })
             if sprite.trim_start_matches("minecraft:").starts_with("chromium/"))
@@ -145,7 +238,8 @@ pub fn chat(mut line: Text) -> Text {
     if line.spans.iter().any(fake) {
         line.spans.retain(|s| !fake(s));
     }
-    match sender(&line.plain()) {
+    let known = |name: &str| tag_of(name).is_some() || online(name);
+    match sender(&line, &known).and_then(|name| tag_of(&name)) {
         Some(tag) => before(tag, line),
         None => line,
     }
@@ -159,16 +253,47 @@ mod tests {
     fn logos_go_to_the_sender_only() {
         assert_eq!(sprites().len(), 3);
         set("maz_35:owner\nfriend1:player\nclip:media");
-        assert_eq!(sender("<maz_35> hello"), Some(Tag::Owner));
-        assert_eq!(sender("[VIP] Clip: maz_35 is here"), Some(Tag::Media));
-        assert_eq!(sender("§6[MOD] §ffriend1§7: hi"), Some(Tag::Player));
-        assert_eq!(sender("<stranger> maz_35"), None);
-        assert_eq!(sender("friend1 joined the game"), None);
-        let line = chat(Text::literal("<friend1> hi"));
+        let online = |n: &str| ["maz_35", "friend1", "clip", "bob"].contains(&n.to_ascii_lowercase().as_str());
+        let sent = |line: &str| sender(&Text::literal(line), &online);
+        for line in [
+            "<maz_35> hi",
+            "[VIP] maz_35: hi",
+            "[VIP] maz_35 : hi",
+            "[Lobby] Owner | maz_35 » hi",
+            "maz_35 ➜ hi",
+            "★ maz_35 [Lv. 50] hi",
+            "§c[§4Owner§c] §lmaz_35§r §8» §fhi",
+            "§x§f§f§0§0§0§0m§1a§2z§3_§43§55 hi",
+            "Global > maz_35: hi",
+            "maz_35 hi bob",
+        ] {
+            assert_eq!(sent(line).as_deref(), Some("maz_35"), "{line}");
+        }
+        assert_eq!(sent("[VIP] Clip: maz_35 is here").as_deref(), Some("Clip"));
+        assert_eq!(sent("<Bob> maz_35 is cool").as_deref(), Some("Bob"));
+        for line in ["<stranger> maz_35", "[MOD] Stranger: hi maz_35", "hello everyone", "friend1 joined the game",
+            "[+] friend1 has joined!", "maz_35 was slain by Zombie", "You whisper to maz_35: hi"] {
+            assert_eq!(sent(line), None, "{line}");
+        }
+        // A name with a colour of its own on every letter, and a nickname with a "/msg" click.
+        let mut rainbow = Text::literal("[Owner] ");
+        for (i, c) in "maz_35".chars().enumerate() {
+            rainbow.spans.push(Span { text: c.to_string(), style: Style::color(i as u32 * 0x10_2030) });
+        }
+        rainbow.spans.push(Span { text: " hi".into(), style: Style::default() });
+        assert_eq!(sender(&rainbow, &online).as_deref(), Some("maz_35"));
+        let mut nick = Text::literal("[Owner] ");
+        let click = Some(ClickEvent::SuggestCommand("/msg maz_35 ".into()));
+        nick.spans.push(Span { text: "~The Boss".into(), style: Style { click, ..Style::default() } });
+        nick.spans.push(Span { text: " » hi".into(), style: Style::default() });
+        assert_eq!(sender(&nick, &online).as_deref(), Some("maz_35"));
+        let entry = in_tab_list("slot_3", Text::literal("[VIP] maz_35"));
+        assert_eq!(entry.spans.len(), 3);
+        let line = chat(Text::literal("<friend1> hi"), &online);
         assert_eq!(line.spans.len(), 3);
         // A pasted logo from someone without a tag is removed.
         let fake = before(Tag::Owner, Text::literal("<stranger> look"));
-        assert_eq!(chat(fake).spans.iter().filter(|s| s.style.inline_object.is_some()).count(), 0);
+        assert_eq!(chat(fake, &online).spans.iter().filter(|s| s.style.inline_object.is_some()).count(), 0);
         assert_eq!(name("Maz_35", Text::literal("Maz_35")).spans.len(), 3);
         set("");
         assert_eq!(name("maz_35", Text::literal("maz_35")).spans.len(), 1);

@@ -125,9 +125,9 @@ pub fn face(
 }
 
 /// `Hud.extractTabList`: whether the list shows. A single-player world
-/// shows it only with another listed player or a `list` objective.
-pub fn visible(key_down: bool, local_server: bool, listed: usize, objective: bool) -> bool {
-    key_down && !(local_server && listed <= 1 && !objective)
+/// shows it too (the game itself wants another player or a `list` objective there): it has the player's own tag.
+pub fn visible(key_down: bool, listed: usize, objective: bool) -> bool {
+    key_down && (listed > 0 || objective)
 }
 
 /// `Options.getBackgroundColor(553648127)`: the row background.
@@ -341,7 +341,7 @@ impl TabList {
         let mut max_score = 0;
         let mut entries = Vec::with_capacity(players.len());
         for p in &players {
-            let name = crate::chromium_tag::name(&p.name, name_for_display(p, i.board).resolve_legacy());
+            let name = crate::chromium_tag::in_tab_list(&p.name, name_for_display(p, i.board).resolve_legacy());
             max_name = max_name.max(width(&name));
             let mut entry = Entry {
                 name,
@@ -639,8 +639,8 @@ mod tests {
         assert_eq!(ping_sprite(1000), "icon/ping_1");
         // UUID.hashCode of 0 is 0: the first default skin.
         assert_eq!(default_skin(0), "entity/player/slim/alex");
-        assert!(!visible(true, true, 1, false));
-        assert!(visible(true, true, 1, true));
-        assert!(visible(true, false, 1, false));
+        assert!(visible(true, 1, false));
+        assert!(visible(true, 0, true));
+        assert!(!visible(false, 1, true));
     }
 }

@@ -56,6 +56,19 @@ impl Game<'_> {
             _ => self.options.player_name(),
         }
     }
+    /// A chat line with the logo in front when who sent it plays on Chromium Client.
+    pub(super) fn with_chromium_logo(&self, line: chromium_client::text::Text) -> chromium_client::text::Text {
+        if !chromium_tag::any() {
+            return line;
+        }
+        let players: std::collections::HashSet<String> = self
+            .remote
+            .iter()
+            .flat_map(|r| r.tab_players.values())
+            .map(|p| p.name.to_ascii_lowercase())
+            .collect();
+        chromium_tag::chat(line, &|name| players.contains(&name.to_ascii_lowercase()))
+    }
     /// Once a second: who else on this server plays on Chromium Client.
     pub(super) fn tick_chromium_tag(&mut self) {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
