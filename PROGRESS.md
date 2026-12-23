@@ -49,6 +49,8 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-026 | tested in the local build | Items in commands without `minecraft:` are lost (`{id:"diamond_helmet"}`) | Ids and components without a namespace are Minecraft's (`item_nbt.rs`, `item_data.rs`) |
 | R-027 | tested in the local build | A server's resource pack on `http://` is never downloaded | A page on https may not load it. It now comes through the region's relay (`server_packs/download.rs`). Packs on `https://` still need a host that allows other sites |
 | R-028 | tested in the local build | After any resource pack change your own skin is gone, and from behind you are invisible, until a restart | The list of loaded skins outlived the picture atlas they were in (`game/packs.rs`) |
+| R-029 | tested in the local build | The cloud of every lingering potion is white | Its color was looked up while the world's hub was out of place (`game/lan_entities.rs`) |
+| R-030 | tested in the local build | Commands call every villager "Villager" | By profession, as in Minecraft: "Killed Farmer" (`game/commands.rs`) |
 
 ## Common bugs, checked in the local build of this commit (26.3 Rust)
 Keyboard: no key reaches the page, copy and paste with the outside, accents and other alphabets: passed. Worlds: killed browser, two tabs

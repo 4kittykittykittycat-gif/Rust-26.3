@@ -656,7 +656,7 @@ impl Game<'_> {
                 e.meta.push((9, serializer::BOOLEAN, Value::Bool(true)));
             }
             let particle = match &b.potion {
-                Some(p) => self.network_particle(&p.particle(), None),
+                Some(p) => Self::hub_particle(hub, &p.particle(), None),
                 None => breath.clone(),
             };
             if let Some(p) = &particle {

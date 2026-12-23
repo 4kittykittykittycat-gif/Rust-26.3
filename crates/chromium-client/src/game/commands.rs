@@ -510,6 +510,20 @@ impl Game<'_> {
                     );
                 }
                 let ty = self.target_type(other);
+                // Villager.getTypeName: by its profession.
+                if ty == "minecraft:villager"
+                    && let Target::Mob(id) = other
+                    && let Some(m) = self.mobs.iter().find(|m| m.id == id)
+                {
+                    let profession = chromium_client::mobs::render::PROFESSIONS
+                        .get(usize::from(m.extra.variant2))
+                        .copied()
+                        .unwrap_or("none");
+                    return Text::translate(
+                        &format!("entity.minecraft.villager.{profession}"),
+                        &[],
+                    );
+                }
                 Text::translate(&format!("entity.{}", ty.replace(':', ".")), &[])
             }
         }

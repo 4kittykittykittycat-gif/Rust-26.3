@@ -205,7 +205,14 @@ fn page_get(
         if !url.to_ascii_lowercase().starts_with("http://") {
             return chromium_client_render::web_http::get(&url, headers, max);
         }
-        match relay_get(&url, headers, max)? {
+        let answer = relay_get(&url, headers, max).or_else(|e| {
+            // Many hosts serve both.
+            let secure = format!("https://{}", &url[7..]);
+            chromium_client_render::web_http::get(&secure, headers, max)
+                .map(Answer::Body)
+                .map_err(|_| e)
+        })?;
+        match answer {
             Answer::Body(body) => return Ok(body),
             Answer::Moved(to) if to.starts_with('/') => {
                 let host = url[7..].split('/').next().unwrap_or_default();
