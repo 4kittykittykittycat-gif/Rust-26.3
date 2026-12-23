@@ -160,6 +160,38 @@ impl Parser<'_> {
         }
         String::from_utf8_lossy(&self.s[start..self.i]).into_owned()
     }
+    /// The character of `\xHH`, `\uHHHH` or `\UHHHHHHHH`, after its letter. Two `\u` in a row make one character
+    /// where they are a surrogate pair.
+    fn escaped_char(&mut self, kind: u8) -> Result<char, String> {
+        let digits = match kind {
+            b'x' => 2,
+            b'u' => 4,
+            _ => 8,
+        };
+        let mut code = self.hex(digits)?;
+        if kind == b'u' && (0xD800..0xDC00).contains(&code) && self.s.get(self.i..self.i + 2) == Some(b"\\u") {
+            let before = self.i;
+            self.i += 2;
+            let low = self.hex(4)?;
+            if (0xDC00..0xE000).contains(&low) {
+                code = 0x1_0000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+            } else {
+                self.i = before;
+            }
+        }
+        Ok(char::from_u32(code).unwrap_or('\u{fffd}'))
+    }
+    fn hex(&mut self, digits: usize) -> Result<u32, String> {
+        let code = self
+            .s
+            .get(self.i..self.i + digits)
+            .filter(|h| h.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u32::from_str_radix(h, 16).ok())
+            .ok_or("expected a hexadecimal character code")?;
+        self.i += digits;
+        Ok(code)
+    }
     fn string(&mut self) -> Result<String, String> {
         self.ws();
         let Some(q @ (b'"' | b'\'')) = self.peek() else {
@@ -173,9 +205,19 @@ impl Parser<'_> {
                 b'\\' => {
                     let Some(e) = self.peek() else { break };
                     self.i += 1;
+                    // SnbtGrammar's escapes.
                     out.push(match e {
                         b'n' => b'\n',
                         b't' => b'\t',
+                        b'r' => b'\r',
+                        b's' => b' ',
+                        b'b' => 8,
+                        b'f' => 12,
+                        b'x' | b'u' | b'U' => {
+                            let c = self.escaped_char(e)?;
+                            out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                            continue;
+                        }
                         other => other,
                     });
                 }
@@ -439,6 +481,15 @@ pub fn name_text(tag: &Tag) -> Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoted_strings_read_the_games_escapes() {
+        let read = |s: &str| parse_snbt(s).map(|(v, _)| v);
+        assert_eq!(read(r#""a \u00bb b\x41\U0001F600""#), Ok(Value::from("a » bA😀")));
+        assert_eq!(read(r#""\ud83d\ude00 \n\"\s""#), Ok(Value::from("😀 \n\" ")));
+        assert_eq!(read(r#""\ud83d!""#), Ok(Value::from("\u{fffd}!")));
+        assert!(read(r#""\u12""#).is_err());
+    }
 
     #[test]
     fn shadow_color_accepts_packed_and_rgba_styles() {
