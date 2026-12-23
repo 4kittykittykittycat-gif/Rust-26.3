@@ -6,6 +6,8 @@
 // only a dedicated Worker may open. Requests run one at a time in arrival order.
 const ROOT = 'chromium-session';
 const MAX_OPEN = 48;
+// Browsers set room aside for every open handle (Chrome: 1 MiB and more), so a storage that is nearly full gets one at a time.
+let maxOpen = MAX_OPEN;
 const decoder = new TextDecoder();
 
 let rootDir = null;
@@ -37,12 +39,16 @@ async function handleFor(path) {
   const file = await dir.getFileHandle(parts.at(-1), {create: true});
   handle = await file.createSyncAccessHandle();
   open.set(path, handle);
-  while (open.size > MAX_OPEN) {
+  while (open.size > maxOpen) {
     const [oldest, old] = open.entries().next().value;
     open.delete(oldest);
     old.close();
   }
   return handle;
+}
+function closeAll() {
+  for (const [, handle] of open) { try { handle.close(); } catch (_) {} }
+  open.clear();
 }
 function closeUnder(path, tree) {
   for (const [name, handle] of open) {
@@ -66,6 +72,15 @@ async function remove(path, tree) {
 // The game's derived caches (`.chromium-cache/`, unpacked resource packs): the game rebuilds
 // them when missing, so they are not kept.
 const NOT_KEPT = /^\.chromium-cache(\/|$)/;
+
+/** One journal batch. What fails is done once more with new handles, one at a time; doing it twice ends the same. */
+async function applyOrRetry(buffer) {
+  try { return await apply(buffer); } catch (error) {
+    closeAll();
+    if (error?.name === 'QuotaExceededError') maxOpen = 1;
+  }
+  try { return await apply(buffer); } finally { if (maxOpen === 1) closeAll(); }
+}
 
 /** Applies one journal batch; the layout is documented on session_io::drain. */
 async function apply(buffer) {
@@ -101,7 +116,9 @@ async function apply(buffer) {
     for (let r = u32(); r > 0; r--) {
       const offset = u64();
       const size = u32();
-      handle.write(bytes.subarray(at, at + size), {at: offset});
+      // A full disk may also take only a part of it, without an error.
+      const took = handle.write(bytes.subarray(at, at + size), {at: offset});
+      if (took !== size) throw new DOMException(`${path}: ${took} of ${size} bytes written`, 'QuotaExceededError');
       at += size;
       written += size;
     }
@@ -110,6 +127,25 @@ async function apply(buffer) {
   // Flushed as written: a handle opened later (another file, or a read-back) may close
   // an earlier one to stay under MAX_OPEN.
   return written;
+}
+
+/**
+ * The deleted folders (worlds, unpacked packs) of a batch that has to wait because the storage is full: deleting is what
+ * frees it. Single files wait their turn: a file is often deleted because a newer one, not yet written, takes its place.
+ */
+async function deletions(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  let at = 9;
+  const u32 = () => { const v = view.getUint32(at, true); at += 4; return v; };
+  for (let i = u32(); i > 0; i--) {
+    const tree = bytes[at++] === 1;
+    const size = u32();
+    const path = decoder.decode(bytes.subarray(at, at + size));
+    at += size;
+    if (tree && !NOT_KEPT.test(path)) await remove(path, true).catch(() => {});
+  }
+  return {result: buffer, transfer: [buffer]};
 }
 
 // Files read at once by `load`: one at a time, a world's thousands of region and
@@ -242,7 +278,8 @@ function attach({memory, address}) {
 const ops = {
   attach,
   load,
-  apply: ({buffer}) => apply(buffer),
+  apply: ({buffer}) => applyOrRetry(buffer),
+  deletions: ({buffer}) => deletions(buffer),
   put: ({path, buffer}) => put(path, buffer),
   get: ({path}) => get(path),
   remove: ({path, tree}) => remove(path, !!tree),
@@ -258,7 +295,11 @@ self.onmessage = ({data}) => {
       if (out && typeof out === 'object' && 'transfer' in out) postMessage({id, ok: true, result: out.result}, out.transfer);
       else postMessage({id, ok: true, result: out});
     } catch (error) {
-      postMessage({id, ok: false, error: `${error?.name || 'Error'}: ${error?.message || error}`});
+      const reply = {id, ok: false, error: `${error?.name || 'Error'}: ${error?.message || error}`};
+      if (op !== 'apply') { postMessage(reply); return; }
+      // The batch goes back to the page, which tries it again later.
+      closeAll();
+      postMessage({...reply, buffer: data.buffer}, [data.buffer]);
     }
   });
 };

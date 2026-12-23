@@ -51,6 +51,7 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-028 | tested in the local build | After any resource pack change your own skin is gone, and from behind you are invisible, until a restart | The list of loaded skins outlived the picture atlas they were in (`game/packs.rs`) |
 | R-029 | tested in the local build | The cloud of every lingering potion is white | Its color was looked up while the world's hub was out of place (`game/lan_entities.rs`) |
 | R-030 | tested in the local build | Commands call every villager "Villager" | By profession, as in Minecraft: "Killed Farmer" (`game/commands.rs`) |
+| R-031 | tested with 091afba and the new web files | When the browser's storage is full, saving stops without a word, and what could not be written is lost for good (later writes could then damage the world) | What the storage refuses is kept and tried again in order; a message says it at the top of the screen; leaving the page asks first; deleting a world makes room at once and saving catches up (`session-store.js`, `opfs-worker.js`, `play.js`) |
 
 ## Common bugs, checked in the local build of this commit (26.3 Rust)
 Keyboard: no key reaches the page, copy and paste with the outside, accents and other alphabets: passed. Worlds: killed browser, two tabs

@@ -59,6 +59,8 @@ button:hover, .button:hover { background: #3d3560; }
 @media (prefers-reduced-motion: reduce) { .mark, .word, .bar span::after, #stage::after, .stages li { animation: none; } }
 
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; max-width: min(640px, calc(100vw - 32px)); background: rgba(10, 11, 14, .92); border: 2px solid #24262e; padding: 10px 14px; pointer-events: none; }
+/* Above the buttons at the bottom of the menus. */
+#toast.top { top: 24px; bottom: auto; }
 
 #debug { position: fixed; right: 12px; top: 12px; z-index: 30; width: min(820px, calc(100vw - 24px)); max-height: 65vh; display: flex; flex-direction: column;
   background: rgba(6, 7, 9, .95); box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .04), 0 0 0 2px #020203, 0 16px 40px rgba(0, 0, 0, .6); border: 2px solid #24262e; }

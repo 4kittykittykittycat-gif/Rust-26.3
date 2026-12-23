@@ -243,14 +243,26 @@ window.chromiumFrame = () => {
   }
 };
 let toastTimer = 0;
-window.chromiumNotice = message => {
+window.chromiumNotice = (message, seconds = 6, top = false) => {
   log('NOTICE', message);
   const toast = $('#toast');
   toast.textContent = shown(message);
+  toast.classList.toggle('top', top);
   toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, seconds * 1000);
 };
+// The browser won't store the world: said at once, and again every minute until it does.
+let storeTrouble = 0;
+function storageTrouble(full, message) {
+  if (full === null) {
+    if (storeTrouble) window.chromiumNotice(t('storageWorks'), 10, true);
+    storeTrouble = 0;
+  } else if (Date.now() - storeTrouble > 60000) {
+    storeTrouble = Date.now();
+    window.chromiumNotice(full ? t('storageFull') : `${t('storageFails')} (${message})`, 20, true);
+  }
+}
 window.chromiumFailure = reason => {
   const message = stringify(reason instanceof Error ? reason : new Error(String(reason)));
   log('FATAL', message);
@@ -678,7 +690,7 @@ async function boot() {
   const wasm = await module.default({module_or_path: await compiled});
   window.chromiumWasmMemory = wasm?.memory;
   engineModule = module;
-  flushSession = store.startPersistence(module, log, {memory: wasm?.memory});
+  flushSession = store.startPersistence(module, log, {memory: wasm?.memory, onTrouble: storageTrouble});
   window.chromiumSessionResident = () => module.chromium_session_resident?.();
   // Playing together (peer.js) is off until the WebRTC connection works across
   // networks: no channel opened between two machines in testing.

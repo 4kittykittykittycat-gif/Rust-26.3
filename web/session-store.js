@@ -11,7 +11,7 @@ function call(op, payload = {}, transfer = []) {
       const pending = waiting.get(data.id);
       waiting.delete(data.id);
       if (data.ok) pending?.resolve(data.result);
-      else pending?.reject(new Error(data.error));
+      else pending?.reject(Object.assign(new Error(data.error), {buffer: data.buffer}));
     };
   }
   const id = nextId++;
@@ -144,42 +144,93 @@ export async function restoreForGame(log) {
   globalThis.chromiumTakeSessionSettings = () => undefined;
 }
 
+// How much refused changes may take outside the game's memory; the game keeps the rest in its journal.
+const MAX_HELD = 128 << 20;
+const RETRY_MS = 5000;
+
 /**
  * Moves the game's journaled changes to OPFS: small batches while playing, everything
  * when the page hides. Returns flush(), which resolves once all changes are written.
+ * What the storage refuses (it is full, or something else holds the file) is kept and tried again in the same order, so
+ * no change is lost or written before an older one. `onTrouble` hears about it: (full, message), then (null) once all is stored.
  */
-export function startPersistence(wasm, log, {intervalMs = 1000, batchBytes = 8 << 20, memory = null} = {}) {
+export function startPersistence(wasm, log, {intervalMs = 1000, batchBytes = 8 << 20, memory = null, onTrouble = () => {}} = {}) {
   let busy = null;
+  const refused = []; // {buffer, seq}, oldest first
+  let held = 0, nextTry = 0;
   // The file Worker answers the game's requests to read a region file back.
   if (memory && wasm.chromium_session_read_channel) {
     call('attach', {memory, address: wasm.chromium_session_read_channel()})
       .catch(error => log('WARN', `OPFS read-back unavailable: ${error.message}`));
   }
-  const drainAll = async () => {
+  const take = () => {
+    const batch = wasm.chromium_session_drain(batchBytes);
+    return {buffer: batch.buffer, seq: wasm.chromium_session_drained?.(), more: batch[8] === 1};
+  };
+  const store = async batch => {
+    const written = await call('apply', {buffer: batch.buffer}, [batch.buffer]);
+    // Stored: the files it held may leave the game's memory.
+    if (batch.seq !== undefined) wasm.chromium_session_applied(batch.seq);
+    return written;
+  };
+  const refuse = (batch, error, first) => {
+    if (!error.buffer) throw error;
+    batch.buffer = error.buffer;
+    if (first) {
+      // It may be missing from OPFS for a while: nothing leaves memory any more.
+      wasm.chromium_session_store_failed?.();
+      refused.push(batch);
+      held += batch.buffer.byteLength;
+    }
+    nextTry = Date.now() + RETRY_MS;
+    onTrouble(/^QuotaExceededError/.test(error.message), error.message);
+    throw error;
+  };
+  const again = async () => {
+    // Deleting a world makes room, so deletions don't wait behind what has none.
+    while (held < MAX_HELD && wasm.chromium_session_pending()) {
+      const batch = take();
+      batch.buffer = await call('deletions', {buffer: batch.buffer}, [batch.buffer]);
+      refused.push(batch);
+      held += batch.buffer.byteLength;
+    }
     let total = 0;
+    while (refused.length) {
+      const batch = refused[0], size = batch.buffer.byteLength;
+      try { total += await store(batch); } catch (error) { refuse(batch, error, false); }
+      refused.shift();
+      held -= size;
+    }
+    log('HOST', 'OPFS: everything it had refused is stored now');
+    onTrouble(null);
+    return total;
+  };
+  const drainAll = async now => {
+    let total = 0;
+    if (refused.length) {
+      if (!now && Date.now() < nextTry) return;
+      total += await again();
+    }
     for (;;) {
       if (!wasm.chromium_session_pending()) break;
-      const batch = wasm.chromium_session_drain(batchBytes);
-      const seq = wasm.chromium_session_drained?.();
-      try {
-        total += await call('apply', {buffer: batch.buffer}, [batch.buffer]);
-      } catch (error) {
-        // Whatever it held may be missing from OPFS: nothing leaves memory any more.
-        wasm.chromium_session_store_failed?.();
-        throw error;
-      }
-      // Stored: the files it held may leave the game's memory.
-      if (seq !== undefined) wasm.chromium_session_applied(seq);
-      if (batch[8] !== 1 && !wasm.chromium_session_pending()) break;
+      const batch = take();
+      try { total += await store(batch); } catch (error) { refuse(batch, error, true); }
+      if (!batch.more && !wasm.chromium_session_pending()) break;
       await new Promise(r => setTimeout(r, 0));
     }
     if (total >= 1 << 20) log('HOST', `OPFS: wrote ${(total / 1048576).toFixed(1)} MiB`);
   };
-  const flush = () => busy ??= drainAll()
+  const flush = (now = true) => busy ??= drainAll(now)
     .catch(error => log('WARN', `OPFS write failed: ${error.message}`))
     .finally(() => { busy = null; });
-  setInterval(flush, intervalMs);
+  setInterval(() => flush(false), intervalMs);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
-  addEventListener('pagehide', flush);
+  addEventListener('pagehide', () => flush());
+  // Leaving now loses what isn't stored: the browser asks first.
+  addEventListener('beforeunload', event => {
+    if (!refused.length) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
   return flush;
 }
