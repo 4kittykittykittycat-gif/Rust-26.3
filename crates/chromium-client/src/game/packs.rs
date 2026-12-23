@@ -396,6 +396,9 @@ impl Game<'_> {
         let context = pack.context.clone();
         self.pack = pack;
         self.gui = gui;
+        // The new atlas holds no skins or capes: each is put into it again when next drawn.
+        self.skin_slots =
+            chromium_client::skins::SkinSlots::new(chromium_client::hud::SKIN_SLOTS);
         // The atlas's sprites moved: the particle engine re-reads every rect
         // and the packs' sprite sets, or every particle draws a stale region.
         self.particles

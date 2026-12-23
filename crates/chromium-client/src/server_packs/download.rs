@@ -191,6 +191,118 @@ fn touch(path: &Path) {
         .and_then(|f| f.set_modified(chromium_core::resource_io::system_time_now()));
 }
 
+/// The browser's GET. A page on https may not load anything from `http://`, which many servers' packs are on, and
+/// their hosts don't allow other sites either. So those come through the region's relay, like the server itself;
+/// `https://` ones the page has to fetch (the relay carries no encryption of ours).
+#[cfg(target_family = "wasm")]
+fn page_get(
+    url: &str,
+    headers: &[(&'static str, String)],
+    max: usize,
+) -> Result<Vec<u8>, String> {
+    let mut url = url.to_owned();
+    for _ in 0..6 {
+        if !url.to_ascii_lowercase().starts_with("http://") {
+            return chromium_client_render::web_http::get(&url, headers, max);
+        }
+        match relay_get(&url, headers, max)? {
+            Answer::Body(body) => return Ok(body),
+            Answer::Moved(to) if to.starts_with('/') => {
+                let host = url[7..].split('/').next().unwrap_or_default();
+                url = format!("http://{host}{to}");
+            }
+            Answer::Moved(to) => url = to,
+        }
+    }
+    Err(format!("{url} redirects too often"))
+}
+#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+#[derive(Debug, PartialEq)]
+enum Answer {
+    Body(Vec<u8>),
+    Moved(String),
+}
+#[cfg(target_family = "wasm")]
+fn relay_get(
+    url: &str,
+    headers: &[(&'static str, String)],
+    max: usize,
+) -> Result<Answer, String> {
+    use std::io::Write;
+    let rest = url[7..].split('#').next().unwrap_or_default();
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse().map_err(|_| format!("bad port in {url}"))?),
+        None => (authority, 80),
+    };
+    let timeout = web_time::Duration::from_secs(20);
+    let (mut pipe, _, _) = crate::relay::open(host, port, timeout)?;
+    let mut ask = format!("GET /{path} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n");
+    for (name, value) in headers {
+        ask.push_str(&format!("{name}: {value}\r\n"));
+    }
+    ask.push_str("\r\n");
+    pipe.write_all(ask.as_bytes()).map_err(|e| e.to_string())?;
+    let mut answer = Vec::new();
+    // Room for the headers and the chunk sizes.
+    let limit = max.saturating_add(max / 64).saturating_add(1 << 20) as u64;
+    pipe.take(limit).read_to_end(&mut answer).map_err(|e| e.to_string())?;
+    parse_answer(&answer, max).map_err(|e| format!("{url}: {e}"))
+}
+/// An HTTP/1.1 answer that ends with its connection.
+#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+fn parse_answer(answer: &[u8], max: usize) -> Result<Answer, String> {
+    let end = answer
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or("no answer")?;
+    let head = String::from_utf8_lossy(&answer[..end]).into_owned();
+    let mut body = &answer[end + 4..];
+    let field = |name: &str| {
+        head.lines().skip(1).find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim().eq_ignore_ascii_case(name).then(|| v.trim().to_owned())
+        })
+    };
+    let status: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .ok_or("no status")?;
+    if (300..400).contains(&status)
+        && let Some(to) = field("location")
+    {
+        return Ok(Answer::Moved(to));
+    }
+    if !(200..300).contains(&status) {
+        return Err(format!("answered {status}"));
+    }
+    let mut data = Vec::new();
+    if field("transfer-encoding").is_some_and(|v| v.eq_ignore_ascii_case("chunked")) {
+        loop {
+            let line = body.windows(2).position(|w| w == b"\r\n").ok_or("cut off")?;
+            let size = String::from_utf8_lossy(&body[..line]);
+            let size = size.split(';').next().unwrap_or_default().trim();
+            let size = usize::from_str_radix(size, 16).map_err(|_| "bad chunk")?;
+            body = &body[line + 2..];
+            if size == 0 {
+                break;
+            }
+            data.extend_from_slice(body.get(..size).ok_or("cut off")?);
+            body = body.get(size + 2..).ok_or("cut off")?;
+        }
+    } else {
+        if let Some(length) = field("content-length").and_then(|v| v.parse::<usize>().ok()) {
+            body = body.get(..length).ok_or("cut off")?;
+        }
+        data.extend_from_slice(body);
+    }
+    if data.len() > max {
+        return Err(format!("larger than {max} bytes"));
+    }
+    Ok(Answer::Body(data))
+}
+
 /// `HttpUtil.downloadFile`: into `<dir>/<SHA-1>`. With a hash the cached file
 /// is used when it matches, and a download that does not is an error;
 /// without one the file is named after the hash of what came.
@@ -227,7 +339,7 @@ pub fn download_file(
     // In the browser the page fetches the pack (ureq has no sockets there).
     #[cfg(target_family = "wasm")]
     let (size, mut input): (Option<u64>, Box<dyn Read>) = {
-        let body = chromium_client_render::web_http::get(
+        let body = page_get(
             &request.url,
             headers,
             usize::try_from(max_size).unwrap_or(usize::MAX),
@@ -559,5 +671,25 @@ mod tests {
         assert!(!dir.join("a/1").exists() && !dir.join("a/2").exists());
         assert!(dir.join("log.json").exists());
         fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod answer_tests {
+    use super::{Answer, parse_answer};
+
+    #[test]
+    fn reads_plain_chunked_and_moved_answers() {
+        let body = |b: &[u8]| Ok(Answer::Body(b.to_vec()));
+        let plain = b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabcXX";
+        assert_eq!(parse_answer(plain, 10), body(b"abc"));
+        assert_eq!(parse_answer(b"HTTP/1.0 200 OK\r\n\r\nabc", 10), body(b"abc"));
+        let chunks = b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n3;x\r\nabc\r\n2\r\nde\r\n0\r\n\r\n";
+        assert_eq!(parse_answer(chunks, 10), body(b"abcde"));
+        let moved = b"HTTP/1.1 302 Found\r\nLocation: https://x.y/z\r\n\r\n";
+        assert_eq!(parse_answer(moved, 10), Ok(Answer::Moved("https://x.y/z".into())));
+        assert!(parse_answer(b"HTTP/1.1 404 Not Found\r\n\r\n", 10).is_err());
+        assert!(parse_answer(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc", 10).is_err());
+        assert!(parse_answer(plain, 2).is_err());
     }
 }

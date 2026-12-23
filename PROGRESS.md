@@ -47,6 +47,17 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-024 | tested in the local build | A second click on a selected world or server seconds later opens it | Now a double click within half a second |
 | R-025 | tested in the local build | `/summon` of paintings fails, summoned item frames vanish | They took their block from the save data, which a command doesn't have (`game/commands/data.rs`) |
 | R-026 | tested in the local build | Items in commands without `minecraft:` are lost (`{id:"diamond_helmet"}`) | Ids and components without a namespace are Minecraft's (`item_nbt.rs`, `item_data.rs`) |
+| R-027 | tested in the local build | A server's resource pack on `http://` is never downloaded | A page on https may not load it. It now comes through the region's relay (`server_packs/download.rs`). Packs on `https://` still need a host that allows other sites |
+| R-028 | tested in the local build | After any resource pack change your own skin is gone, and from behind you are invisible, until a restart | The list of loaded skins outlived the picture atlas they were in (`game/packs.rs`) |
+
+## Common bugs, checked in the local build of this commit (26.3 Rust)
+Keyboard: no key reaches the page, copy and paste with the outside, accents and other alphabets: passed. Worlds: killed browser, two tabs
+(refused), damaged and unreadable level.dat, export, backup, import, delete, Nether and End kept: passed. Lost graphics card: passed.
+Broken packs: refused with a message. Look: signs, chests, heads, banner, bed, painting, item frame, armor stand, charged creeper, glowing
+outline, torch light, rain, portals, tinted glass, map: passed. Rules: tab completion, trading, book, lingering potion, fireball, boat, TNT,
+water, crops, command blocks, advancements: passed; 640 ticks in 32.0 s, so exactly 20 a second. Online: accept, decline and missing
+resource pack, kick reason, server that dies, mouse free on the next screen: passed. Sound with test tones: clean, sliders right and kept.
+Not tested: storage full, a real private window, 10 minutes in the background, sound by ear, a real graphics card.
 
 ## Not done
 - "Import/Export" in Edit Profile, "players today" in Regions, and LAN relays (this engine has none; button is greyed).
