@@ -263,7 +263,20 @@ function storageTrouble(full, message) {
     window.chromiumNotice(full ? t('storageFull') : `${t('storageFails')} (${message})`, 20, true);
   }
 }
+/** A reason the player can do something about: shown as it is, without a stack. */
+class Known { constructor(text) { this.text = text; } }
 window.chromiumFailure = reason => {
+  if (reason instanceof Known) {
+    log('FATAL', reason.text);
+    fatal = true;
+    $('#fatal-hint').textContent = reason.text;
+    $('#fatal-hint').hidden = false;
+    $('#fatal-text').hidden = true;
+    if (!$('#boot').hidden) closeLoading(false);
+    $('#fatal').hidden = false;
+    persistLog();
+    return;
+  }
   const message = stringify(reason instanceof Error ? reason : new Error(String(reason)));
   log('FATAL', message);
   if (!fatal) document.exitPointerLock?.();
@@ -281,6 +294,11 @@ window.chromiumFailure = reason => {
   // the game: the browser did not trust the real graphics card's driver.
   if (/texture layers; \d+ required/.test(message)) {
     $('#fatal-hint').textContent = t('errSoftwareAdapter');
+    $('#fatal-hint').hidden = false;
+  }
+  // The engine uses WebAssembly this browser doesn't know yet.
+  if (/CompileError/.test(message)) {
+    $('#fatal-hint').textContent = t('errOldBrowser');
     $('#fatal-hint').hidden = false;
   }
   if (!$('#boot').hidden) closeLoading(false);
@@ -611,6 +629,10 @@ async function autoImport() {
 // ---- Boot ----
 async function boot() {
   log('HOST', navigator.userAgent, `isolated=${crossOriginIsolated} webgpu=${!!navigator.gpu}`);
+  if (!crossOriginIsolated) throw new Error(t('errIsolation'));
+  if (!store.opfsSupported()) throw new Known(t('errOpfs'));
+  // Also there, but refused: a private window (Firefox), or cookies and site data turned off.
+  try { await navigator.storage.getDirectory(); } catch (error) { log('WARN', `storage refused: ${error}`); throw new Known(t('errOpfsBlocked')); }
   const settings = await settingsReady;
   // The game's resources are the player's Chromium install, imported in the launcher.
   let imported = await resources.installed();
@@ -628,8 +650,6 @@ async function boot() {
     }
     return nativeFetch(input, init);
   };
-  if (!crossOriginIsolated) throw new Error(t('errIsolation'));
-  if (!store.opfsSupported()) throw new Error(t('errOpfs'));
 
   // One game per browser: two would write the same OPFS files.
   const lockReady = new Promise(resolve => {
@@ -638,7 +658,7 @@ async function boot() {
       return lock ? new Promise(() => {}) : undefined;
     });
   });
-  if (!await lockReady) throw t('errTwoTabs'); // no Error: its stack is nothing for the player
+  if (!await lockReady) throw new Known(t('errTwoTabs'));
 
   // The engine downloads and compiles while the saves are read: neither waits for the other.
   const want64 = settings.wasm64;
