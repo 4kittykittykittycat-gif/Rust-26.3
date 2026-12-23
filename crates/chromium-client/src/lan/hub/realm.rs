@@ -217,7 +217,8 @@ impl Hub {
                             self.kick(conn, string("Wrong password too many times."));
                         } else {
                             let left = MAX_TRIES - tries;
-                            self.realm_say(i, &format!("Wrong password. {left} tries left."), "red");
+                            let tries = if left == 1 { "try" } else { "tries" };
+                            self.realm_say(i, &format!("Wrong password. {left} {tries} left."), "red");
                         }
                     }
                 } else {

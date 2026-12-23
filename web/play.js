@@ -282,7 +282,19 @@ window.chromiumExit = async () => {
   await persistLog();
   location.href = './';
 };
-addEventListener('error', event => window.chromiumFailure(event.error || `${event.message} (${event.filename}:${event.lineno})`));
+// With the game running, something the page tried and couldn't (a refused clipboard, a server that doesn't answer, an
+// error in a timer) is no reason to end it; the engine crashing is: a WebAssembly error, or one thrown through its code.
+const pageOnly = (reason, message) => frames > 100 && !(reason instanceof WebAssembly.RuntimeError)
+  && !/unreachable|panicked|out of memory|memory access|wasm/i.test(`${message}\n${reason?.stack || ''}`);
+addEventListener('error', event => {
+  const reason = event.error || `${event.message} (${event.filename}:${event.lineno})`;
+  if (pageOnly(event.error, stringify(reason))) {
+    event.preventDefault();
+    log('WARN', `page error, the game goes on: ${stringify(reason)}`);
+    return;
+  }
+  window.chromiumFailure(reason);
+});
 addEventListener('unhandledrejection', event => {
   const message = stringify(event.reason);
   // Pointer lock and fullscreen requests are refused outside a user gesture; not fatal.
@@ -291,10 +303,7 @@ addEventListener('unhandledrejection', event => {
     log('WARN', `browser refused: ${message}`);
     return;
   }
-  // With the game running, something the page tried and couldn't (a refused clipboard, a server that doesn't answer)
-  // is no reason to end it; the engine crashing is.
-  const crashed = event.reason instanceof WebAssembly.RuntimeError || /unreachable|panicked|out of memory|memory access/i.test(message);
-  if (frames > 100 && !crashed) {
+  if (pageOnly(event.reason, message)) {
     event.preventDefault();
     log('WARN', `page error, the game goes on: ${message}`);
     return;

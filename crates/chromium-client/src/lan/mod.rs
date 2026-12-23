@@ -115,6 +115,11 @@ impl OnlineMode {
     /// friends world authenticates its guests when the host is signed in;
     /// an offline name hosts in offline mode.
     pub fn lan() -> Option<Arc<Self>> {
+        // A browser can't ask Minecraft's session service about a guest: with a signed-in host every guest was turned
+        // away ("Authentication servers are down"). Realms have their own login, Secure Mode.
+        if cfg!(target_family = "wasm") {
+            return None;
+        }
         crate::auth::current()?;
         Self::generate(false)
             .map_err(|e| log::warn!("LAN stays in offline mode: {e}"))
