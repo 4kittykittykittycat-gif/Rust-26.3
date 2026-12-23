@@ -25,7 +25,7 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-002 | tested | "Done" covers Private, Public or "Players & Bans" on a big screen with a small GUI | Now never higher than under the last button (`realm_host.rs`) |
 | R-003 | tested | A double click on "Close Realm" opens a new public realm | Private and Public ignore presses for 3/4 second after closing |
 | R-004 | tested in the local build | Multiplayer says "Scanning for games on your local network" | A browser can't. The row is gone there |
-| R-005 | tested | "the region lost its connection to the server" for a mistyped address | Plain sentences (`web/relay.js`) |
+| R-005 | tested | "the region lost its connection to the server" or "broken pipe" for a mistyped address | Plain sentences (`web/relay.js`), and a write to a closed connection says them too (`connection.rs`) |
 | R-006 | tested in the local build | The page loaded its fonts from Google: an outside server | Taken out |
 | R-008 | tested in the local build | See-through blocks: in rain and snow, water, ice, stained glass and slime have clear holes, one per drop | Rain was drawn before them and hid them. Now after them and hiding nothing, as in the original (`gfx.rs`, `gfx/weather.rs`) |
 | R-009 | tested in the local build | Closing the tab without "Save and Quit" loses 5 minutes, on a slow computer much more | Saved every 6000 ticks only. Now every 45 seconds of real time, and the browser asks before closing (`game.rs`, `web/realms.js`) |
@@ -35,6 +35,7 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-013 | tested | Nobody can join the realm of a host who is signed in with a Java account: "Authentication servers are down" | The world wanted to check guests with Mojang, which a page can't. Realms are always without that check, they have Secure Mode (`lan/mod.rs`) |
 | R-007 | tested | The own skin is called "eo-account" in Edit Profile | "Account skin" |
 | R-014 | only compiled | "Wrong password. 1 tries left." | "1 try left" (`lan/hub/realm.rs`) |
+| R-015 | only compiled | "Discord Rich Presence", "AI Agent" and "No AI" in Chromium Settings do nothing | They need a program on the computer. Not shown in the browser (`options_ui.rs`) |
 
 ## Not done
 - "Import/Export" in Edit Profile, "players today" in Regions, and LAN relays (this engine has none; button is greyed).

@@ -162,7 +162,17 @@ impl Write for Pipe {
     fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
         let mut state = pipe_lock(&self.end.outgoing.state);
         if state.1 {
-            return Err(std::io::ErrorKind::BrokenPipe.into());
+            drop(state);
+            // The first write can come after the region gave up on a mistyped address.
+            return Err(match self.close_reason().filter(|r| !r.is_empty()) {
+                Some(reason) => {
+                    std::io::Error::new(std::io::ErrorKind::BrokenPipe, reason)
+                }
+                None => std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "Connection closed by the server",
+                ),
+            });
         }
         state.0.extend(data);
         self.end.outgoing.ready.notify_all();
@@ -412,9 +422,10 @@ impl ConnReader {
             let n = self.stream.read(&mut chunk)?;
             if n == 0 {
                 if let Stream::Memory(pipe) = &self.stream
-                    && let Some(reason) = pipe.close_reason()
+                    && let Some(reason) =
+                        pipe.close_reason().filter(|r| !r.is_empty())
                 {
-                    return Err(Error::new(format!("Connection closed: {reason}")));
+                    return Err(Error::new(reason));
                 }
                 return Err(Error::new("Connection closed by the server"));
             }

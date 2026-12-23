@@ -1594,6 +1594,8 @@ impl OptionsUi {
                         Row::Buttons(self.extra_button(s, crate::extras::Item::NoAi), None)
                     }),
                 )
+                // Discord and agents need programs on the computer, which a page can't reach.
+                .take(if cfg!(target_family = "wasm") { 3 } else { usize::MAX })
                 .collect()
             }
             Page::Agent => {
