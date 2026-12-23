@@ -526,10 +526,17 @@ pub async fn start() -> Result<()> {
                 let result = chromium_threads::thread::Builder::new()
                     .name("resource-loader".into())
                     .spawn(move || {
-                        let root = PathBuf::from("resources");
+                        let vanilla = PathBuf::from("resources");
+                        // As on the desktop (`startup_menu::spawn_loader`): the world's textures with the player's
+                        // packs too, now that the files they lie over are here.
+                        let root = super::packs::startup_root(&vanilla, &worker_settings.resource_packs, &[])
+                            .unwrap_or_else(|e| {
+                                log::warn!("Chromium: resource packs not applied: {e}");
+                                vanilla.clone()
+                            });
                         let result = load_resources(
-                            root.clone(),
-                            &root,
+                            root,
+                            &vanilla,
                             &worker_settings,
                             started,
                             true,

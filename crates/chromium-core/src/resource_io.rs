@@ -225,7 +225,10 @@ pub mod mounted {
     pub fn read_dir(
         name: impl AsRef<Path>,
     ) -> io::Result<std::vec::IntoIter<io::Result<DirEntry>>> {
+        // As a file system does: the paths come back under the folder as it was asked for ("./x" gives "./x/y").
+        let asked = name.as_ref().to_path_buf();
         let name = path(name.as_ref())?;
+        let entry = |p: PathBuf| Ok(DirEntry(p.file_name().map_or_else(|| p.clone(), |child| asked.join(child))));
         let mut children = std::collections::BTreeSet::new();
         if let Some((layer, rel)) = layered(&name) {
             if let Ok(base) = read_dir(layer.base.join(&rel)) {
@@ -244,7 +247,7 @@ pub mod mounted {
             if children.is_empty() {
                 return Err(io::ErrorKind::NotFound.into());
             }
-            return Ok(children.into_iter().map(|p| Ok(DirEntry(p))).collect::<Vec<_>>().into_iter());
+            return Ok(children.into_iter().map(entry).collect::<Vec<_>>().into_iter());
         }
         let s = read_store()?;
         // Path ordering groups descendants together. Starting at the directory
@@ -268,7 +271,7 @@ pub mod mounted {
         }
         Ok(children
             .into_iter()
-            .map(|p| Ok(DirEntry(p)))
+            .map(entry)
             .collect::<Vec<_>>()
             .into_iter())
     }
@@ -330,6 +333,9 @@ pub mod mounted {
             };
             assert_eq!(list("packs/x"), ["a.png", "dir", "new"]);
             assert_eq!(list("packs/x/dir"), ["b.png"]);
+            // The loaders take the folder off the paths they are given.
+            assert!(read_dir("./packs/x").unwrap().all(|e| e.unwrap().path().strip_prefix("./packs/x").is_ok()));
+            assert!(read_dir("./packs/x").unwrap().all(|e| e.unwrap().path().to_string_lossy().starts_with("./packs/x/")));
             assert!(is_dir("packs/x/new") && is_dir("packs/x/dir") && !is_dir("packs/x/a.png"));
             assert_eq!(files_under("packs/x").unwrap().len(), 3);
             assert_eq!(read("under/a.png").unwrap(), [1]);

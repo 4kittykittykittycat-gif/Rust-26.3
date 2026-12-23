@@ -882,6 +882,9 @@ mod memory {
         }
     }
     pub fn read_dir(p: impl AsRef<Path>) -> io::Result<std::vec::IntoIter<io::Result<DirEntry>>> {
+        // As a file system does: the paths come back under the folder as it was asked for ("./x" gives "./x/y"), so
+        // that a caller can take the folder off them again. The resource packs' textures were all lost over this.
+        let asked = p.as_ref().to_path_buf();
         let p = path(p)?;
         let mut entries = BTreeSet::new();
         if let Ok(dir) = crate::resource_io::mounted::read_dir(&p) {
@@ -903,7 +906,7 @@ mod memory {
         }
         Ok(entries
             .into_iter()
-            .map(|p| Ok(DirEntry(p)))
+            .map(|p| Ok(DirEntry(p.file_name().map_or_else(|| p.clone(), |name| asked.join(name)))))
             .collect::<Vec<_>>()
             .into_iter())
     }

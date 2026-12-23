@@ -30,6 +30,8 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-008 | tested in the local build | See-through blocks: in rain and snow, water, ice, stained glass and slime have clear holes, one per drop | Rain was drawn before them and hid them. Now after them and hiding nothing, as in the original (`gfx.rs`, `gfx/weather.rs`) |
 | R-009 | tested in the local build | Closing the tab without "Save and Quit" loses 5 minutes, on a slow computer much more | Saved every 6000 ticks only. Now every 45 seconds of real time, and the browser asks before closing (`game.rs`, `web/realms.js`) |
 | R-010 | only compiled | Any refused request of the page (clipboard, a server that is down) in the middle of the game ends it with "Launch failed" | Only a crash of the engine does that now (`web/play.js`) |
+| R-011 | tested in the local build | With any resource pack on, the logo, buttons, hotbar and crosshair are gone after a start | A pack folder's listing gave paths spelled differently ("x" for "./x"), so every GUI picture was dropped (`session_io.rs`, `resource_io.rs`) |
+| R-012 | tested in the local build | A chosen resource pack is no longer in effect after opening the page again | The browser start loaded the world's textures without packs (`game/browser.rs`) |
 | R-007 | only compiled | The own skin is called "eo-account" in Edit Profile | "Account skin" |
 
 ## Not done
