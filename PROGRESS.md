@@ -34,11 +34,11 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-012 | tested in the local build | A chosen resource pack is no longer in effect after opening the page again | The browser start loaded the world's textures without packs (`game/browser.rs`) |
 | R-013 | tested | Nobody can join the realm of a host who is signed in with a Java account: "Authentication servers are down" | The world wanted to check guests with Mojang, which a page can't. Realms are always without that check, they have Secure Mode (`lan/mod.rs`) |
 | R-007 | tested | The own skin is called "eo-account" in Edit Profile | "Account skin" |
-| R-014 | only compiled | "Wrong password. 1 tries left." | "1 try left" (`lan/hub/realm.rs`) |
-| R-015 | only compiled | "Discord Rich Presence", "AI Agent" and "No AI" in Chromium Settings do nothing | They need a program on the computer. Not shown in the browser (`options_ui.rs`) |
+| R-014 | tested in 5172151 (realm, WASM guest) | "Wrong password. 1 tries left." | "1 try left" (`lan/hub/realm.rs`) |
+| R-015 | tested in 5172151 | "Discord Rich Presence", "AI Agent" and "No AI" in Chromium Settings do nothing | They need a program on the computer. Not shown in the browser (`options_ui.rs`) |
 | R-016 | tested in the local build | The friends icon in the pause menu opens "Play with Friends", which only says "the integrated server stopped" | It needs sockets and a router. In the browser it opens Realms (`game/screens.rs`) |
 | R-017 | tested in the local build | Copy and paste only work inside the game: an address or a realm code from outside can't be pasted | The clipboard was one in memory. Now it is the browser's, through its paste event (`clipboard.rs`, `web/play.js`) |
-| R-018 | only compiled | In fullscreen, Ctrl+W (sprinting) still closes the tab | Only Escape was kept for the game; now also Ctrl+W, T, N, Q and 1 to 9, where the browser can (`web/play.js`) |
+| R-018 | 5172151 asks the browser for these keys; whether it obeys needs a real window | In fullscreen, Ctrl+W (sprinting) still closes the tab | Only Escape was kept for the game; now also Ctrl+W, T, N, Q and 1 to 9, where the browser can (`web/play.js`) |
 | R-019 | tested in the local build | A world whose level.dat is damaged is missing from the world list, as if it were deleted | Only level.dat was read. Now the copy from the save before takes over (the damaged file is kept beside it); without a copy the world stays in the list in red and says why it doesn't open (`title.rs`, `save.rs`) |
 | R-020 | tested in the local build | When the browser takes the graphics card away, "Launch failed" with a wall of code, and up to 45 s are lost | The page listens to `GPUDevice.lost`: the world is saved, a plain sentence and a Reload button (`web/play.js`, `game/browser.rs`). Other crashes say "The game crashed" and have Reload too |
 | R-021 | tested in the local build | `/execute if … run say` (also me, msg) ignores its condition; a command block's `say` is seen by nobody | The shortcut for chat commands skipped `execute`; now only the plain command takes it. `say` and `me` go to everybody (`game/lan_chat.rs`, `game/commands.rs`) |
@@ -51,11 +51,12 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-028 | tested in the local build | After any resource pack change your own skin is gone, and from behind you are invisible, until a restart | The list of loaded skins outlived the picture atlas they were in (`game/packs.rs`) |
 | R-029 | tested in the local build | The cloud of every lingering potion is white | Its color was looked up while the world's hub was out of place (`game/lan_entities.rs`) |
 | R-030 | tested in the local build | Commands call every villager "Villager" | By profession, as in Minecraft: "Killed Farmer" (`game/commands.rs`) |
-| R-031 | tested with 091afba and the new web files | When the browser's storage is full, saving stops without a word, and what could not be written is lost for good (later writes could then damage the world) | What the storage refuses is kept and tried again in order; a message says it at the top of the screen; leaving the page asks first; deleting a world makes room at once and saving catches up (`session-store.js`, `opfs-worker.js`, `play.js`) |
-| R-032 | tested with 091afba and the new web files | Storage blocked (cookies off, some private windows): the game asks for a folder; a browser that is too old: "CompileError: unknown type form" | Both now say in one sentence what is wrong and what to do (`play.js`, `i18n.js`) |
-| R-033 | tested with 091afba and the new web files | Sound goes on when the tab is in the background | Quiet while the tab is out of sight, back afterwards (`play.js`) |
-| R-034 | only compiled | A realm's guest has the host's inventory, and the two overwrite each other: when the world came from that guest (exported and given to a friend), or the guest is called "Player" | The world's own player keeps the file named in `singleplayer_uuid`, whoever hosts. A guest with that id now has files of their own (`playerdata::file_id`) |
-| R-035 | only compiled | `/execute if items … diamond[count=6]` is never true | `count` works with `=` as with `~` (`game/commands.rs`) |
+| R-031 | tested | When the browser's storage is full, saving stops without a word, and what could not be written is lost for good (later writes could then damage the world) | What the storage refuses is kept and tried again in order; a message says it at the top of the screen; leaving the page asks first; deleting a world makes room at once and saving catches up (`session-store.js`, `opfs-worker.js`, `play.js`) |
+| R-032 | tested | Storage blocked (cookies off, some private windows): the game asks for a folder; a browser that is too old: "CompileError: unknown type form" | Both now say in one sentence what is wrong and what to do (`play.js`, `i18n.js`) |
+| R-033 | tested | Sound goes on when the tab is in the background | Quiet while the tab is out of sight, back afterwards (`play.js`) |
+| R-034 | tested in the local build: own items, kept after the world was opened again | A realm's guest has the host's inventory, and the two overwrite each other: when the world came from that guest (exported and given to a friend), or the guest is called "Player" | The world's own player keeps the file named in `singleplayer_uuid`, whoever hosts. A guest with that id now has files of their own (`playerdata::file_id`) |
+| R-035 | tested in the local build | `/execute if items … diamond[count=6]` is never true | `count` works with `=` as with `~` (`game/commands.rs`) |
+| R-036 | tested with 8bcab5f and the new `play.js` | The mouse feels like it gets stuck: slow movement does nothing | winit takes the movement of every event as a whole number. The page now hands the rest on to the next event (`play.js`). 200 moves of 0.4: 0 degrees before, 12.0 now |
 
 ## Common bugs, checked in the local build of this commit (26.3 Rust)
 Keyboard: no key reaches the page, copy and paste with the outside, accents and other alphabets: passed. Worlds: killed browser, two tabs
@@ -64,7 +65,18 @@ Broken packs: refused with a message. Look: signs, chests, heads, banner, bed, p
 outline, torch light, rain, portals, tinted glass, map: passed. Rules: tab completion, trading, book, lingering potion, fireball, boat, TNT,
 water, crops, command blocks, advancements: passed; 640 ticks in 32.0 s, so exactly 20 a second. Online: accept, decline and missing
 resource pack, kick reason, server that dies, mouse free on the next screen: passed. Sound with test tones: clean, sliders right and kept.
-Not tested: storage full, a real private window, 10 minutes in the background, sound by ear, a real graphics card.
+Also passed: storage full, private window (works; a page can't tell that it is one), blocked storage, a browser that is too old, 9 minutes frozen
+in the background, window sizes 320x240 to 1366x700.
+
+## Final checks (night of 22/23 December 2026)
+| What | Build | Result |
+|---|---|---|
+| Starts: normal, a 1.12 settings file, a damaged one | 5172151 | 0 page errors |
+| Online-mode server (Mojang's own 26.3, run locally) | 5172151 | 10 of 10, chat both ways, leaving, kick reason |
+| Placed, saved, page reloaded, opened again, 3 times | 5172151 | blocks, chest contents and inventory kept |
+| Long test, 53.0 minutes | 5172151 | 0 errors; page process 1.47 GB at the start, 2.03 GB at most, back to 1.49 GB after a reload; 3 to 7 FPS without a graphics card |
+
+Not tested: sound by ear, a real graphics card.
 
 ## Not done
 - "Import/Export" in Edit Profile, "players today" in Regions, and LAN relays (this engine has none; button is greyed).

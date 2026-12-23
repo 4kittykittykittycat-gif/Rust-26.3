@@ -394,6 +394,24 @@ document.addEventListener('visibilitychange', () => {
   else if (!document.hidden && quietened) { quietened = false; audioContext.resume().catch(() => {}); }
 });
 
+// ---- Mouse: slow movement ----
+// The engine's window library (winit) takes the movement of every event as a whole number: a slow mouse sends many small
+// parts of one, which were all thrown away, and the view seemed stuck. What is left over goes to the next event.
+for (const axis of ['movementX', 'movementY']) {
+  const own = Object.getOwnPropertyDescriptor(MouseEvent.prototype, axis);
+  if (!own?.get) continue;
+  const given = new WeakMap();
+  let rest = 0;
+  Object.defineProperty(MouseEvent.prototype, axis, {...own, get() {
+    if (!given.has(this)) {
+      const all = own.get.call(this) + rest;
+      given.set(this, Math.trunc(all));
+      rest = all - Math.trunc(all);
+    }
+    return given.get(this);
+  }});
+}
+
 // ---- Mouse: the pointer lock the game asked for, kept ----
 // winit takes the lock as granted, but the browser can refuse it (no user gesture yet, or
 // just after Esc). The wanted lock is asked for again on the next click or key, with raw
