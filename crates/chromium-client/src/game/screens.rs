@@ -251,13 +251,14 @@ impl Game<'_> {
             Some(3) => self.open_stats(),
             Some(4) => self.open_advancements(true),
             Some(9) => self.open_world_options(),
-            Some(10) => self.screen = Screen::Friends,
+            // Play with Friends needs sockets and a router; on a page, Realms are how friends join.
+            Some(10) if !cfg!(target_family = "wasm") => self.screen = Screen::Friends,
             // DialogConnectionAccess.openDialog(Dialogs.SERVER_LINKS).
             Some(11) => {
                 self.links_ui.scroll = 0.0;
                 self.screen = Screen::ServerLinks;
             }
-            Some(12) => {
+            Some(10 | 12) => {
                 chromium_client::realm_host::open();
                 self.screen = Screen::Realm;
             }

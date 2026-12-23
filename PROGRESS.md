@@ -36,6 +36,9 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch
 | R-007 | tested | The own skin is called "eo-account" in Edit Profile | "Account skin" |
 | R-014 | only compiled | "Wrong password. 1 tries left." | "1 try left" (`lan/hub/realm.rs`) |
 | R-015 | only compiled | "Discord Rich Presence", "AI Agent" and "No AI" in Chromium Settings do nothing | They need a program on the computer. Not shown in the browser (`options_ui.rs`) |
+| R-016 | tested in the local build | The friends icon in the pause menu opens "Play with Friends", which only says "the integrated server stopped" | It needs sockets and a router. In the browser it opens Realms (`game/screens.rs`) |
+| R-017 | tested in the local build | Copy and paste only work inside the game: an address or a realm code from outside can't be pasted | The clipboard was one in memory. Now it is the browser's, through its paste event (`clipboard.rs`, `web/play.js`) |
+| R-018 | only compiled | In fullscreen, Ctrl+W (sprinting) still closes the tab | Only Escape was kept for the game; now also Ctrl+W, T, N, Q and 1 to 9, where the browser can (`web/play.js`) |
 
 ## Not done
 - "Import/Export" in Edit Profile, "players today" in Regions, and LAN relays (this engine has none; button is greyed).

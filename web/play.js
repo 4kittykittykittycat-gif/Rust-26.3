@@ -376,13 +376,51 @@ document.addEventListener('pointerlockchange', () => {
   }, 60);
 });
 
+// ---- Clipboard: Ctrl+V and Ctrl+C reach other programs ----
+// The browser gives its text with the paste event, without asking, but only when the key press is left alone. So Ctrl+V
+// waits for that event and goes to the game after it. On a Mac the game gets Cmd as Ctrl.
+let clip = '', pasteKey = null, pasteTimer = 0;
+globalThis.eoClipboardGet = () => clip;
+globalThis.eoClipboardSet = text => { clip = text; navigator.clipboard?.writeText(text).catch(error => log('WARN', `copy refused: ${error?.message || error}`)); };
+const asCtrl = event => event.target.dispatchEvent(new KeyboardEvent('keydown', {
+  key: event.key, code: event.code, ctrlKey: true, repeat: event.repeat, bubbles: true, cancelable: true,
+}));
+const givePaste = () => {
+  clearTimeout(pasteTimer);
+  const event = pasteKey;
+  pasteKey = null;
+  if (event) asCtrl(event);
+};
+addEventListener('keydown', event => {
+  if (!event.isTrusted || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey
+      || /^(INPUT|TEXTAREA)$/.test(event.target?.tagName)) return;
+  const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.code.replace('Key', '').toLowerCase();
+  if (letter === 'v') {
+    event.stopImmediatePropagation();
+    givePaste();
+    pasteKey = event;
+    pasteTimer = setTimeout(givePaste, 100);
+  } else if (event.metaKey && /^[acx]$/.test(letter)) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    asCtrl(event);
+  }
+}, {capture: true});
+addEventListener('paste', event => {
+  if (/^(INPUT|TEXTAREA)$/.test(event.target?.tagName)) return;
+  clip = event.clipboardData?.getData('text/plain') || clip;
+  event.preventDefault();
+  givePaste();
+}, {capture: true});
+
 // ---- Fullscreen: Esc stays the game's ----
-// In fullscreen the keyboard lock hands Esc to the game, so it pauses without leaving
+// In fullscreen the keyboard lock hands Esc to the game (and Ctrl+W and the other keys a browser keeps, so that
+// sprinting doesn't close the tab), so it pauses without leaving
 // fullscreen (or letting the pointer go); pressing Esc three times quickly leaves
 // fullscreen, and holding it does too (the browser's own way out, which it shows).
 document.addEventListener('fullscreenchange', () => {
   if (document.fullscreenElement) {
-    navigator.keyboard?.lock?.(['Escape']).then(() => log('DEBUG', 'Esc kept in fullscreen'), error => log('DEBUG', `keyboard lock refused: ${error?.message || error}`));
+    navigator.keyboard?.lock?.(['Escape', 'KeyW', 'KeyT', 'KeyN', 'KeyQ', ...'123456789'].map(k => k.length === 1 ? `Digit${k}` : k)).then(() => log('DEBUG', 'Esc kept in fullscreen'), error => log('DEBUG', `keyboard lock refused: ${error?.message || error}`));
   } else navigator.keyboard?.unlock?.();
 });
 let escapes = [];

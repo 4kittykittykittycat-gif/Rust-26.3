@@ -174,15 +174,27 @@ impl Clipboard for SystemClipboard {
     }
 }
 
-/// A clipboard in memory.
+/// The page's clipboard: what the browser last pasted or the game last copied, and a copy to the browser's.
+#[cfg(target_family = "wasm")]
+pub static PAGE: std::sync::OnceLock<(fn() -> String, fn(&str))> = std::sync::OnceLock::new();
+
+/// The browser's clipboard, through the page: the text comes with the paste event of the key press (`web/play.js`).
 #[cfg(target_family = "wasm")]
 impl Clipboard for SystemClipboard {
     fn get(&mut self) -> String {
-        self.copied.clone().unwrap_or_default()
+        PAGE.get()
+            .map(|(get, _)| get())
+            .filter(|text| !text.is_empty())
+            .or_else(|| self.copied.clone())
+            .unwrap_or_default()
     }
     fn set(&mut self, text: &str) {
-        if !text.is_empty() {
-            self.copied = Some(text.to_owned());
+        if text.is_empty() {
+            return;
+        }
+        self.copied = Some(text.to_owned());
+        if let Some((_, set)) = PAGE.get() {
+            set(text);
         }
     }
 }

@@ -34,6 +34,10 @@ extern "C" {
     fn notice_js(message: &str);
     #[wasm_bindgen(js_namespace = globalThis, js_name = chromiumFailure)]
     fn failure_js(message: &str);
+    #[wasm_bindgen(js_namespace = globalThis, js_name = eoClipboardGet)]
+    fn clipboard_get() -> String;
+    #[wasm_bindgen(js_namespace = globalThis, js_name = eoClipboardSet)]
+    fn clipboard_set(text: &str);
     /// The player quit the game: the page persists the session and returns to the launcher.
     #[wasm_bindgen(js_namespace = globalThis, js_name = chromiumExit)]
     fn exit_js();
@@ -440,6 +444,7 @@ fn restore_session_files() {
 }
 
 pub async fn start() -> Result<()> {
+    let _ = chromium_client::clipboard::PAGE.set((clipboard_get, |text| clipboard_set(text)));
     chromium_threads::thread::Builder::new()
         .worker_script_url(WORKER_SCRIPT.into())
         .set_default();
