@@ -75,8 +75,12 @@ in the background, window sizes 320x240 to 1366x700.
 | Online-mode server (Mojang's own 26.3, run locally) | 5172151 | 10 of 10, chat both ways, leaving, kick reason |
 | Placed, saved, page reloaded, opened again, 3 times | 5172151 | blocks, chest contents and inventory kept |
 | Long test, 53.0 minutes | 5172151 | 0 errors; page process 1.47 GB at the start, 2.03 GB at most, back to 1.49 GB after a reload; 3 to 7 FPS without a graphics card |
+| Final build: starts again (0 page errors), slow mouse (0 to 12.0 degrees), `count=` | 2cc5f21 | passed |
+| Mouse M1 to M13 (M9 in 5172151) | 8bcab5f and the new `play.js` | passed |
+| A guest with the world's own id has own items, also after the world is opened again | local build of 8bcab5f | passed |
 
-Not tested: sound by ear, a real graphics card.
+After the long test only these changed: R-034, R-035, R-036.
+Not tested: sound by ear, a real graphics card, guests from older versions.
 
 ## Not done
 - "Import/Export" in Edit Profile, "players today" in Regions, and LAN relays (this engine has none; button is greyed).
@@ -85,7 +89,7 @@ Not tested: sound by ear, a real graphics card.
 - wasm64 build, native Windows/macOS.
 
 ## Not tested here
-- Microsoft sign-in, online-mode servers, joining a realm from other versions, a real GPU, real shader packs.
+- The real Microsoft sign-in, the live hub and its version translator, a real GPU, real shader packs.
 
 ## Deploy
 - Put Minecraft's six `panorama_0.png` .. `panorama_5.png` in `panorama/` next to `index.html`. They are Mojang's: never
