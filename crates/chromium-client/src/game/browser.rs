@@ -49,6 +49,8 @@ extern "C" {
 struct BrowserLogger;
 static LOGGER: BrowserLogger = BrowserLogger;
 static GPU_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The browser took the graphics card away (`GPUDevice.lost`): 1 until the world is saved, then 2.
+static GPU_LOST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 static PLAYING_UNPAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CURRENT_WORKERS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(2);
 static PENDING_WORKERS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -159,7 +161,7 @@ impl ApplicationHandler for BrowserHost {
         });
     }
     fn window_event(&mut self, events: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        if GPU_FAILED.load(Ordering::Relaxed) {
+        if GPU_FAILED.load(Ordering::Relaxed) || GPU_LOST.load(Ordering::Relaxed) != 0 {
             return;
         }
         let redraw = matches!(event, WindowEvent::RedrawRequested);
@@ -230,6 +232,22 @@ impl ApplicationHandler for BrowserHost {
         }
     }
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
+        // Drawing on would only crash. The world still is in memory, so it goes to disk first.
+        if GPU_LOST.load(Ordering::Relaxed) != 0 {
+            if GPU_LOST.swap(2, Ordering::Relaxed) == 1
+                && let Some(game) = &mut self.game
+                && game.title.is_none()
+            {
+                // The world runs on a thread of its own: pausing it saves it, and nothing goes on unseen.
+                if let Some(server) = &game.integrated {
+                    server.set_paused(true);
+                } else if let Err(e) = game.save_game_with(false) {
+                    log::error!("Chromium: could not save after losing the graphics: {e}");
+                }
+            }
+            events.set_control_flow(ControlFlow::Wait);
+            return;
+        }
         if GPU_FAILED.load(Ordering::Relaxed) {
             events.set_control_flow(ControlFlow::Wait);
             return;
@@ -248,6 +266,11 @@ impl ApplicationHandler for BrowserHost {
             }
         }
         if let Some(game) = &mut self.game {
+            if let Some(folder) = super::packs::take_imported()
+                && let Some(title) = &mut game.title
+            {
+                title.world_imported(&folder);
+            }
             let join = PENDING_PEER_JOIN.swap(0, Ordering::Relaxed);
             if join != 0 {
                 if game.title.is_some() {
@@ -786,6 +809,12 @@ pub fn chromium_add_file(folder: &str, name: &str, data: &[u8]) -> String {
     super::packs::add_file(folder, name, data)
 }
 
+/// A file dropped on the page (packs.js): a world or a resource pack. What to tell the player.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_drop_file(name: &str, data: &[u8]) -> String {
+    super::packs::drop_file(name, data)
+}
+
 // ---- Java servers through a WebSocket relay (chromium_client::relay); the page opens the
 // sockets (relay.js) and moves their bytes with these. ----
 
@@ -834,6 +863,11 @@ pub fn chromium_set_workers(workers: u32) {
     let w = workers.clamp(1, 8);
     CURRENT_WORKERS.store(w, Ordering::Relaxed);
     PENDING_WORKERS.store(w, Ordering::Relaxed);
+}
+/// The page heard that the graphics card is gone (`GPUDevice.lost`): no more drawing, save the world.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn chromium_gpu_lost() {
+    let _ = GPU_LOST.compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed);
 }
 
 /// Stores a file the player picked in the page (resource pack, shader pack) in the

@@ -236,6 +236,29 @@ impl Game<'_> {
         mark_condition_met(&mut self.world, self.pack.assets.registry, pos);
         self.schedule_command_block(pos);
     }
+    /// `BaseCommandBlock.getName`.
+    pub(super) fn command_block_name(&self, pos: Pos) -> Text {
+        self.command_block(pos)
+            .and_then(|c| c.custom_name.as_ref())
+            .map_or_else(|| Text::literal("@"), chromium_client::component::name_text)
+    }
+    /// Whether there is a command block with "Always Active" at `pos`.
+    pub(super) fn command_block_auto(&self, pos: Pos) -> bool {
+        self.command_block(pos).is_some_and(|c| c.auto)
+    }
+    /// `CommandBlockEntity.loadAdditional` ends in `setAutomatic`: data that turns "Always Active" on
+    /// (`/setblock … {auto:1b}`, `/data merge`) starts the block, except in a chain.
+    pub(super) fn command_block_loaded(&mut self, pos: Pos, was_auto: bool) {
+        let starts = !was_auto
+            && self.command_block(pos).is_some_and(|c| c.auto && !c.powered)
+            && self
+                .block_state_at(pos)
+                .and_then(|s| Mode::of_block(&s.name))
+                .is_some_and(|mode| mode != Mode::Sequence);
+        if starts {
+            self.schedule_command_block_tick(pos);
+        }
+    }
     fn update_output_signal(&mut self, pos: Pos) {
         let at = BlockPos::new(pos.0, pos.1, pos.2);
         self.with_level(|b, level, ticks| b.update_neighbour_for_output_signal(level, ticks, at));

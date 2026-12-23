@@ -316,7 +316,9 @@ impl Game<'_> {
                 let key = (p[0], p[1], p[2]);
                 if let Some((_, mut new)) = save::decode_block_entity(&tag) {
                     self.take_loot_table(key, &tag, &mut new);
+                    let was_auto = self.command_block_auto(key);
                     self.world.block_entities.insert(key, new);
+                    self.command_block_loaded(key, was_auto);
                     self.update_spawner_display(key);
                     let state = self.world.block(p[0], p[1], p[2]);
                     // Redraw what shows the block entity (signs, banners).
@@ -776,12 +778,40 @@ impl Game<'_> {
             {
                 for r in riders {
                     if matches!(r, Tag::Compound(_)) {
+                        // Identifier.CODEC: an id without a namespace is Minecraft's.
+                        if let Some(Tag::String(id)) = r.get("id")
+                            && let id = id.to_string_lossy()
+                            && !id.contains(':')
+                        {
+                            set_key(r, "id", Tag::String(format!("minecraft:{id}").as_str().into()));
+                        }
                         place(r, pos);
                     }
                 }
             }
         }
         place(&mut tag, pos);
+        // BlockAttachedEntity.setPos: what hangs on a wall takes its block from where it is put, whatever its data says.
+        if matches!(
+            kind,
+            "minecraft:painting"
+                | "minecraft:item_frame"
+                | "minecraft:glow_item_frame"
+                | "minecraft:cushion"
+        ) {
+            let block = pos.map(|v| v.floor() as i32).to_vec();
+            set_key(&mut tag, "block_pos", Tag::IntArray(block));
+        }
+        if kind == "minecraft:painting"
+            && let Some(Tag::String(id)) = tag.get("variant")
+        {
+            let id = chromium_world::datafix::dynamic::namespaced(&id.to_string_lossy());
+            set_key(&mut tag, "variant", Tag::String(id.as_str().into()));
+        }
+        // VariantUtils.getAny: the registry's first.
+        if kind == "minecraft:painting" && tag.get("variant").is_none() {
+            set_key(&mut tag, "variant", Tag::String("minecraft:alban".into()));
+        }
         Ok(self.spawn_entity_from_nbt(tag))
     }
 }

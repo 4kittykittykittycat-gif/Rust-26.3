@@ -255,6 +255,7 @@ window.chromiumFailure = reason => {
   const message = stringify(reason instanceof Error ? reason : new Error(String(reason)));
   log('FATAL', message);
   if (!fatal) document.exitPointerLock?.();
+  if (!fatal && frames > 100) $('#fatal-title').textContent = t('crashedTitle');
   fatal = true;
   $('#fatal-text').textContent = ($('#fatal-text').textContent + '\n' + message).trim().slice(-64000);
   // The browser gave no graphics adapter (the engine words it as for the desktop build):
@@ -273,6 +274,33 @@ window.chromiumFailure = reason => {
   if (!$('#boot').hidden) closeLoading(false);
   $('#fatal').hidden = false;
   persistLog();
+};
+// The browser takes the graphics card away when its driver crashes or restarts. The engine then saves the world and stops;
+// a reload gets the card back.
+let engineModule = null, lastDevice = null;
+if (window.GPUAdapter) {
+  const request = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = async function (...args) {
+    const device = lastDevice = await request.apply(this, args);
+    device.lost.then(info => {
+      if (exiting || !frames || device !== lastDevice) return;
+      log('FATAL', `graphics device lost: ${info?.reason} ${info?.message}`);
+      try { engineModule?.chromium_gpu_lost(); } catch (_) {}
+      fatal = true;
+      document.exitPointerLock?.();
+      $('#fatal-title').textContent = t('gpuLostTitle');
+      $('#fatal-hint').textContent = t('errGpuLost');
+      $('#fatal-hint').hidden = false;
+      $('#fatal-text').hidden = true;
+      $('#fatal').hidden = false;
+      persistLog();
+    });
+    return device;
+  };
+}
+$('#fatal-reload').onclick = async () => {
+  try { await Promise.race([flushSession?.(), new Promise(done => setTimeout(done, 4000))]); } catch (_) {}
+  location.reload();
 };
 window.chromiumExit = async () => {
   if (fatal || exiting) return;
@@ -598,7 +626,7 @@ async function boot() {
       return lock ? new Promise(() => {}) : undefined;
     });
   });
-  if (!await lockReady) throw new Error(t('errTwoTabs'));
+  if (!await lockReady) throw t('errTwoTabs'); // no Error: its stack is nothing for the player
 
   // The engine downloads and compiles while the saves are read: neither waits for the other.
   const want64 = settings.wasm64;
@@ -649,6 +677,7 @@ async function boot() {
   setStage(t('loadingWasm'));
   const wasm = await module.default({module_or_path: await compiled});
   window.chromiumWasmMemory = wasm?.memory;
+  engineModule = module;
   flushSession = store.startPersistence(module, log, {memory: wasm?.memory});
   window.chromiumSessionResident = () => module.chromium_session_resident?.();
   // Playing together (peer.js) is off until the WebRTC connection works across

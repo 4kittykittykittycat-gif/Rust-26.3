@@ -1125,3 +1125,26 @@ fn world_list_names_every_game_mode_and_hardcore_in_red() {
     assert_eq!(creative.plain(), "Creative Mode, Commands, Version: 26.3");
     assert!(creative.spans.iter().all(|s| s.style.color.is_none()));
 }
+
+/// A damaged level.dat goes back to level.dat_old; without a readable copy the world stays in the list, says so, and
+/// doesn't open.
+#[test]
+fn damaged_worlds_stay_in_the_list() {
+    let mut f = Fixture::new();
+    f.world("World", "World");
+    let dir = f.title.saves.join("World");
+    let good = std::fs::read(dir.join("level.dat")).unwrap();
+    std::fs::write(dir.join("level.dat_old"), &good).unwrap();
+    std::fs::write(dir.join("level.dat"), b"garbage").unwrap();
+    let world = list_worlds(&f.title.saves).remove(0);
+    assert!(!world.broken);
+    assert_eq!(std::fs::read(dir.join("level.dat")).unwrap(), good);
+
+    std::fs::write(dir.join("level.dat"), b"garbage").unwrap();
+    let _ = std::fs::remove_file(dir.join("level.dat_old"));
+    let world = list_worlds(&f.title.saves).remove(0);
+    assert!(world.broken);
+    assert_eq!(world_info(&world).plain(), "Failed to load world summary");
+    assert!(matches!(f.title.play(world), Action::None));
+    assert!(matches!(f.title.mode, Mode::Error { .. }));
+}

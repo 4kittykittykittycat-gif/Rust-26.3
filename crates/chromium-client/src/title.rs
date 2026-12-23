@@ -23,6 +23,7 @@ pub mod realms;
 #[cfg(test)]
 mod tests;
 pub mod world_management;
+pub use world_management::import as import_world;
 pub use create_world::{DIFFICULTIES, WorldOptions};
 pub use flat::{FlatLayer, FlatSettings, State as FlatEditor};
 
@@ -95,6 +96,8 @@ pub struct WorldEntry {
     pub modified: std::time::SystemTime,
     pub commands: bool,
     pub version: String,
+    /// `CorruptedLevelSummary`: neither level.dat nor level.dat_old can be read.
+    pub broken: bool,
 }
 #[derive(Clone, Debug)]
 pub enum Mode {
@@ -202,7 +205,9 @@ pub struct Title {
     message_lines: Cell<usize>,
     /// The SafetyScreen's checkbox as last drawn: x, y, width, height.
     warning_check: Cell<[f32; 4]>,
-    backup: Option<mpsc::Receiver<Result<u64, String>>>,
+    backup: Option<mpsc::Receiver<Result<(PathBuf, u64), String>>>,
+    /// In the browser, "Open World Folder" downloads the zip its backup made.
+    backup_download: bool,
     backup_shown: Cell<bool>,
     /// The backup a `BackupBeforeUpgrade` asked for opens its world when done.
     backup_then_open: bool,
@@ -239,6 +244,83 @@ pub fn parse_seed(text: &str) -> Option<i64> {
         )
     }))
 }
+fn read_entry(path: &Path, folder: &str) -> Option<WorldEntry> {
+    let level = Level::read(path)?;
+    let modified = chromium_core::session_io::metadata(path.join("level.dat"))
+        .and_then(|m| m.modified())
+        .ok()?;
+    let data = crate::save::read_dat(&path.join("level.dat"))?;
+    let data = data.get("Data")?;
+    let modified = match data.get("LastPlayed") {
+        Some(chromium_world::nbt::Tag::Long(millis)) if *millis >= 0 => std::time::UNIX_EPOCH + web_time::Duration::from_millis(*millis as u64),
+        _ => modified,
+    };
+    Some(WorldEntry {
+        folder: folder.to_owned(),
+        name: level.name,
+        game_mode: level.game_mode,
+        hardcore: level.hardcore,
+        modified,
+        commands: matches!(data.get("allowCommands"), Some(chromium_world::nbt::Tag::Byte(v)) if *v != 0),
+        version: data.get("Version").and_then(|v| v.get("Name"))
+            .and_then(|v| match v { chromium_world::nbt::Tag::String(s) => Some(s.to_string_lossy()), _ => None })
+            .unwrap_or_else(|| lang::get_or("selectWorld.versionUnknown", "Unknown")),
+        broken: false,
+    })
+}
+/// `LevelStorageSource.CorruptedLevelSummary`: a world that can't be read stays in the list and says so.
+fn broken_entry(path: &Path, folder: String) -> Option<WorldEntry> {
+    let modified = ["level.dat", "level.dat_old"].iter().find_map(|name| {
+        chromium_core::session_io::metadata(path.join(name))
+            .and_then(|m| m.modified())
+            .ok()
+    })?;
+    Some(WorldEntry {
+        name: folder.clone(),
+        folder,
+        game_mode: 0,
+        hardcore: false,
+        modified,
+        commands: false,
+        version: String::new(),
+        broken: true,
+    })
+}
+/// Whether this press on a list's row is the second of a double click: the same row within half a second (the
+/// browser's own measure). A later press on a selected row only selects it, as in vanilla.
+pub(crate) fn double_click(row: usize) -> bool {
+    thread_local!(static LAST: Cell<Option<(usize, web_time::Instant)>> = const { Cell::new(None) });
+    let now = web_time::Instant::now();
+    let double = LAST.get().is_some_and(|(last, at)| {
+        last == row && now.duration_since(at) < web_time::Duration::from_millis(500)
+    });
+    LAST.set((!double).then_some((row, now)));
+    double
+}
+/// Hands a file to the player: a download, under `name` or its own.
+#[cfg(target_family = "wasm")]
+fn download(path: &Path, name: Option<&str>) -> crate::Result<()> {
+    #[wasm_bindgen::prelude::wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_namespace = globalThis, js_name = chromiumDownload)]
+        fn download_js(name: &str, bytes: &[u8]);
+    }
+    let bytes = chromium_core::session_io::read(path)?;
+    let own = path.file_name().unwrap_or_default().to_string_lossy();
+    download_js(name.unwrap_or(&own), &bytes);
+    Ok(())
+}
+#[cfg(not(target_family = "wasm"))]
+fn download(_: &Path, _: Option<&str>) -> crate::Result<()> {
+    Ok(())
+}
+/// The zip made only for this download, which doesn't stay among the backups.
+fn download_and_remove(path: &Path, folder: &str) {
+    if let Err(e) = download(path, Some(&format!("{folder}.zip"))) {
+        log::warn!("Chromium: could not download {folder}: {e}");
+    }
+    let _ = chromium_core::session_io::remove_file(path);
+}
 pub fn list_worlds(saves: &Path) -> Vec<WorldEntry> {
     let mut worlds: Vec<WorldEntry> = chromium_core::session_io::read_dir(saves)
         .into_iter()
@@ -246,27 +328,9 @@ pub fn list_worlds(saves: &Path) -> Vec<WorldEntry> {
         .flatten()
         .filter_map(|e| {
             let path = e.path();
-            let level = Level::read(&path)?;
-            let modified = chromium_core::session_io::metadata(path.join("level.dat"))
-                .and_then(|m| m.modified())
-                .ok()?;
-            let data = crate::save::read_dat(&path.join("level.dat"))?;
-            let data = data.get("Data")?;
-            let modified = match data.get("LastPlayed") {
-                Some(chromium_world::nbt::Tag::Long(millis)) if *millis >= 0 => std::time::UNIX_EPOCH + web_time::Duration::from_millis(*millis as u64),
-                _ => modified,
-            };
-            Some(WorldEntry {
-                folder: e.file_name().to_string_lossy().into_owned(),
-                name: level.name,
-                game_mode: level.game_mode,
-                hardcore: level.hardcore,
-                modified,
-                commands: matches!(data.get("allowCommands"), Some(chromium_world::nbt::Tag::Byte(v)) if *v != 0),
-                version: data.get("Version").and_then(|v| v.get("Name"))
-                    .and_then(|v| match v { chromium_world::nbt::Tag::String(s) => Some(s.to_string_lossy()), _ => None })
-                    .unwrap_or_else(|| lang::get_or("selectWorld.versionUnknown", "Unknown")),
-            })
+            let folder = e.file_name().to_string_lossy().into_owned();
+            crate::save::recover_level_dat(&path);
+            read_entry(&path, &folder).or_else(|| broken_entry(&path, folder))
         })
         .collect();
     worlds.sort_by_key(|w| std::cmp::Reverse(w.modified));
@@ -275,6 +339,10 @@ pub fn list_worlds(saves: &Path) -> Vec<WorldEntry> {
 /// LevelSummary.createInfo: a hardcore world's mode in red (CommonColors.RED),
 /// else `gameMode.` + its GameType name, then commands and the version.
 fn world_info(world: &WorldEntry) -> crate::text::Text {
+    if world.broken {
+        let text = lang::get_or("recover_world.warning", "Failed to load world summary");
+        return crate::text::Text::colored(text, 0xFF0000);
+    }
     let mode = if world.hardcore {
         crate::text::Text::colored(lang::get_or("gameMode.hardcore", "Hardcore Mode"), 0xFF0000)
     } else {
@@ -340,6 +408,7 @@ impl Title {
             message_lines: Cell::new(1),
             warning_check: Cell::new([0.0; 4]),
             backup: None,
+            backup_download: false,
             backup_shown: Cell::new(false),
             backup_then_open: false,
             open_request: None,
@@ -641,7 +710,12 @@ impl Title {
                 self.open_request = Some(folder.clone());
             }
             let toast = match result {
-                Ok(bytes) => WorldToast::Created { folder, bytes },
+                Ok((path, bytes)) => {
+                    if std::mem::take(&mut self.backup_download) {
+                        download_and_remove(&path, &folder);
+                    }
+                    WorldToast::Created { folder, bytes }
+                }
                 Err(error) => WorldToast::Failed(error),
             };
             self.toast = Some((crate::toasts::Slide::default(), toast));
@@ -666,6 +740,12 @@ impl Title {
             }
         })
     }
+    /// A world the player dropped on the page is in the saves folder now: shown and selected when the list is open.
+    pub fn world_imported(&mut self, folder: &str) {
+        if matches!(self.mode, Mode::Select { .. }) {
+            self.return_to_list(Some(folder));
+        }
+    }
     /// The world a finished backup made before its upgrade opens next.
     pub fn take_open_request(&mut self) -> Option<String> {
         self.open_request.take()
@@ -676,6 +756,18 @@ impl Title {
     /// another series is an alert, one whose file fixes are due or that a newer version
     /// saved asks for a backup first; any other opens at once.
     fn play(&mut self, world: WorldEntry) -> Action {
+        if world.broken {
+            self.mode = Mode::Error {
+                message: format!(
+                    "\"{}\" can't be read: its level.dat is damaged, and so is the copy from the save before. \
+                     Nothing was deleted.",
+                    world.folder
+                ),
+                return_to: Box::new(self.mode.clone()),
+                incompatible: false,
+            };
+            return Action::None;
+        }
         if crate::save::SessionLock::acquire(&self.saves.join(&world.folder)).is_err() {
             self.toast = Some((
                 crate::toasts::Slide::default(),
@@ -730,7 +822,7 @@ impl Title {
         let saves = self.saves.clone();
         let folder = world.folder.clone();
         chromium_threads::thread::spawn(move || {
-            let _ = send.send(world_management::backup(&saves, &folder).map_err(|e| e.to_string()));
+            let _ = send.send(world_management::backup_file(&saves, &folder).map_err(|e| e.to_string()));
         });
         self.backup_shown.set(false);
         self.backup = Some(receive);
@@ -917,7 +1009,7 @@ impl Title {
                 }
                 buttons
             }
-            Mode::Select { selected, .. } => vec![
+            Mode::Select { selected, worlds } => vec![
                 b(
                     (w / 2.0).floor() - 154.0,
                     h - 52.0,
@@ -939,7 +1031,8 @@ impl Title {
                     h - 28.0,
                     71.0,
                     &lang::get_or("selectWorld.edit", "Edit"),
-                    selected.is_some(),
+                    // A world that can't be read can only be deleted.
+                    selected.is_some_and(|i| worlds.get(i).is_some_and(|w| !w.broken)),
                     13,
                 ),
                 b(
@@ -955,7 +1048,8 @@ impl Title {
                     h - 28.0,
                     71.0,
                     &lang::get_or("selectWorld.recreate", "Re-Create"),
-                    selected.is_some(),
+                    // A world that can't be read can only be deleted.
+                    selected.is_some_and(|i| worlds.get(i).is_some_and(|w| !w.broken)),
                     15,
                 ),
                 b(
@@ -1948,7 +2042,7 @@ impl Title {
                 if let Some((index, world, (rx, ry))) = chosen {
                     // WorldListEntry.mouseClicked: the icon joins at once.
                     let on_icon = (0.0..32.0).contains(&rx) && (0.0..32.0).contains(&ry);
-                    if on_icon || *selected == Some(index) {
+                    if (double_click(index) && *selected == Some(index)) || on_icon {
                         return self.play(world);
                     }
                     if let Mode::Select { selected, .. } = &mut self.mode {
@@ -1962,6 +2056,18 @@ impl Title {
                 let name = name.clone();
                 let result = match id {
                     30 => world_management::reset_icon(&self.saves, &world.folder),
+                    // A browser has no file manager: the world comes as a zip to download.
+                    31 if cfg!(target_family = "wasm") => {
+                        self.start_backup(world);
+                        self.backup_download = true;
+                        return Action::None;
+                    }
+                    33 if cfg!(target_family = "wasm") => {
+                        match world_management::newest_backup(&self.saves, &world.folder) {
+                            Some(path) => download(&path, None),
+                            None => Err("There is no backup of this world yet. Make one with \"Make Backup\".".into()),
+                        }
+                    }
                     31 => world_management::open_folder(&self.saves.join(&world.folder)),
                     32 => {
                         self.start_backup(world);

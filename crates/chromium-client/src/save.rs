@@ -2432,6 +2432,18 @@ fn restore_level_dat(dir: &Path) {
         let _ = fs::rename(old, path);
     }
 }
+/// The world list's step: a world whose level.dat is unreadable goes back to its level.dat_old, which is at most one
+/// save older, instead of missing from the list. Without a readable copy nothing changes.
+pub fn recover_level_dat(dir: &Path) {
+    if read_dat(&dir.join("level.dat")).is_none() && read_dat(&dir.join("level.dat_old")).is_some()
+    {
+        log::warn!(
+            "Chromium: {} has a damaged level.dat; using the copy from the save before",
+            dir.display()
+        );
+        restore_level_dat(dir);
+    }
+}
 /// `PlayerDataStorage.backup`: a player file that fails to load is copied to
 /// `<uuid>_corrupted_<time>.dat` before it is written over.
 fn back_up_unreadable_player(path: &Path) {

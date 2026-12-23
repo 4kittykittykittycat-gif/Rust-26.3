@@ -115,6 +115,11 @@ pub(super) fn open_folder(path: &Path) -> crate::Result<()> {
 }
 
 pub fn backup(saves: &Path, folder: &str) -> crate::Result<u64> {
+    backup_file(saves, folder).map(|(_, bytes)| bytes)
+}
+
+/// [`backup`], saying which file it made.
+pub(super) fn backup_file(saves: &Path, folder: &str) -> crate::Result<(PathBuf, u64)> {
     let world = world_path(saves, folder)?;
     let backups = backups_path(saves);
     fs::create_dir_all(&backups)?;
@@ -146,10 +151,98 @@ pub fn backup(saves: &Path, folder: &str) -> crate::Result<u64> {
         write_tree(&mut zip, &world, &world, folder)?;
         Ok(zip.finish()?.metadata()?.len())
     })();
-    if result.is_err() {
-        let _ = fs::remove_file(path);
+    match result {
+        Ok(bytes) => Ok((path, bytes)),
+        Err(e) => {
+            let _ = fs::remove_file(path);
+            Err(e)
+        }
     }
-    result
+}
+
+/// The newest backup of a world, by the date its name begins with.
+#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
+pub(super) fn newest_backup(saves: &Path, folder: &str) -> Option<PathBuf> {
+    let end = format!("_{folder}.zip");
+    chromium_core::session_io::read_dir(backups_path(saves))
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(&end))
+        .map(|e| e.path())
+        .max()
+}
+
+/// A world from a zip (a backup, another computer's save, one of our other versions) as a new world: never over an
+/// existing one. The folder name of the new world.
+pub fn import(saves: &Path, file_name: &str, bytes: &[u8]) -> crate::Result<String> {
+    let mut zip = zip::ZipArchive::new(io::Cursor::new(bytes))?;
+    // The level.dat closest to the root says where the world begins.
+    let root = zip
+        .file_names()
+        .filter_map(|n| n.strip_suffix("level.dat"))
+        .filter(|n| n.is_empty() || n.ends_with('/'))
+        .min_by_key(|n| n.matches('/').count())
+        .ok_or("There is no world in it (no level.dat)")?
+        .to_owned();
+    let wanted = root
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| file_name.trim_end_matches(".zip"));
+    let wanted: String = wanted
+        .chars()
+        .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })
+        .take(80)
+        .collect();
+    let wanted = match wanted.trim().trim_matches('.') {
+        "" => "Imported World",
+        name => name,
+    };
+    fs::create_dir_all(saves)?;
+    let mut folder = wanted.to_owned();
+    let mut index = 1;
+    while chromium_core::session_io::exists(saves.join(&folder)) {
+        folder = format!("{wanted} ({index})");
+        index += 1;
+    }
+    let world = saves.join(&folder);
+    let result = (|| {
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index(i)?;
+            // `enclosed_name`: nothing outside the world's own folder.
+            let Some(path) = entry.enclosed_name() else {
+                continue;
+            };
+            let Ok(relative) = path.strip_prefix(&root) else {
+                continue;
+            };
+            if entry.is_dir()
+                || relative.as_os_str().is_empty()
+                || relative == Path::new("session.lock")
+            {
+                continue;
+            }
+            let target = world.join(relative);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut data = Vec::new();
+            io::Read::read_to_end(&mut entry, &mut data)?;
+            chromium_core::session_io::write(target, data)?;
+        }
+        if read_dat(&world.join("level.dat")).is_none()
+            && read_dat(&world.join("level.dat_old")).is_none()
+        {
+            return Err("Its level.dat can't be read".into());
+        }
+        Ok(())
+    })();
+    if let Err(e) = result {
+        let _ = fs::remove_dir_all(&world);
+        return Err(e);
+    }
+    Ok(folder)
 }
 
 fn write_tree(

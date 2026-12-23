@@ -2074,7 +2074,9 @@ impl Game<'_> {
         if after == before && !rolled {
             return false;
         }
+        let was_auto = self.command_block_auto(key);
         self.world.block_entities.insert(key, new);
+        self.command_block_loaded(key, was_auto);
         self.update_spawner_display(key);
         self.world.modified.insert((pos[0] >> 4, pos[2] >> 4));
         true
@@ -3198,7 +3200,11 @@ impl Game<'_> {
         // CommandSourceStack.getDisplayName: the executing entity's name.
         let name = match self.command_source.map(|s| s.entity) {
             Some(Some(t)) => self.target_name(t),
-            Some(None) => Text::literal("Server"),
+            // BaseCommandBlock.getName: its custom name, else "@".
+            Some(None) => match self.command_source.and_then(|s| s.block) {
+                Some(pos) => self.command_block_name(pos),
+                None => Text::literal("Server"),
+            },
             None => self.player_display_name(),
         };
         let line = match id {
@@ -3222,6 +3228,14 @@ impl Game<'_> {
                 .italic()
             }
         };
+        // PlayerList.broadcastChatMessage: `say` and `me` are for everybody in the world, not only for who ran them.
+        if matches!(id, "say" | "me")
+            && let Some(host) = &self.lan
+        {
+            host.hub
+                .system_message(chromium_client::lan::data::component_nbt(&line.component()));
+            return Ok(1);
+        }
         if let Some(capture) = self.chat_capture.as_mut() {
             capture.push(line.clone());
         }

@@ -830,6 +830,24 @@ pub fn decode_components(components: Option<&Tag>) -> (u32, Option<Box<StackData
     let Some(c) = components else {
         return (0, None);
     };
+    // The keys are Identifiers: `custom_name`, as in a player's command, is `minecraft:custom_name`.
+    let full;
+    let c = match c {
+        Tag::Compound(map) if map.keys().any(|k| !k.to_string_lossy().contains(':')) => {
+            full = Tag::Compound(
+                map.iter()
+                    .map(|(k, v)| {
+                        let k = k.to_string_lossy();
+                        let (not, id) = k.strip_prefix('!').map_or(("", &*k), |id| ("!", id));
+                        let id = chromium_world::datafix::dynamic::namespaced(id);
+                        (JavaString::from(format!("{not}{id}").as_str()), v.clone())
+                    })
+                    .collect(),
+            );
+            &full
+        }
+        _ => c,
+    };
     let damage = c.get("minecraft:damage").and_then(int).unwrap_or(0).max(0) as u32;
     let potion = match c.get("minecraft:potion_contents") {
         Some(Tag::String(s)) => Some(Arc::from(s.to_string_lossy().as_str())),

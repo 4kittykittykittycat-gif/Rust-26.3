@@ -1362,7 +1362,7 @@ impl Screen {
                     return Outcome::None;
                 }
                 if let Some(k) = top_at(tops.len(), (x, y), (w, h), scroll.amount) {
-                    if *selected == Some(TOP + k) || over_right_half((x - left - 2.0).floor(), 0.0) {
+                    if (crate::title::double_click(TOP + k) && *selected == Some(TOP + k)) || over_right_half((x - left - 2.0).floor(), 0.0) {
                         return Outcome::Connect(tops[k].ip.clone());
                     }
                     *selected = Some(TOP + k);
@@ -1407,7 +1407,7 @@ impl Screen {
                 if let Some(index) = index
                     && let Some(address) = entry_address(servers, lan, index)
                 {
-                    if *selected == Some(index) {
+                    if crate::title::double_click(index) && *selected == Some(index) {
                         return Outcome::Connect(address);
                     }
                     *selected = Some(index);

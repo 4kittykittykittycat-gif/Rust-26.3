@@ -23,10 +23,11 @@
 </div>
 <div id="fatal" class="overlay" hidden>
   <div class="boot-card">
-    <div class="logo bad"><span class="word" data-i18n="fatalTitle">Launch failed</span></div>
+    <div class="logo bad"><span id="fatal-title" class="word" data-i18n="fatalTitle">Launch failed</span></div>
     <p id="fatal-hint" class="fatal-hint" hidden></p>
     <pre id="fatal-text"></pre>
     <div class="row">
+      <button id="fatal-reload" type="button" data-i18n="reloadPage">Reload</button>
       <button id="fatal-log" type="button" data-i18n="saveLog">Save log</button>
     </div>
   </div>

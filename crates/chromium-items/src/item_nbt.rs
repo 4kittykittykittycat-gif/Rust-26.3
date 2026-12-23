@@ -19,7 +19,11 @@ pub fn item_to_nbt(stack: &crate::items::ItemStack) -> Tag {
     Tag::compound(encode_item(stack))
 }
 pub fn item_from_nbt(tag: &Tag) -> Option<crate::items::ItemStack> {
-    let id = text(tag.get("id"))?;
+    let mut id = text(tag.get("id"))?;
+    // Identifier.CODEC: `diamond_helmet`, as players write it in commands, is `minecraft:diamond_helmet`.
+    if !id.contains(':') {
+        id.insert_str(0, "minecraft:");
+    }
     if id == "minecraft:air" {
         return None;
     }

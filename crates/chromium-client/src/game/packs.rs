@@ -82,6 +82,45 @@ pub fn add_file(folder: &str, name: &str, bytes: &[u8]) -> String {
     String::new()
 }
 
+/// The world a dropped file became, for the open world list.
+static IMPORTED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// A file dropped on the page: a zip with a level.dat is a world, one with a pack.mcmeta a resource pack.
+/// What to tell the player.
+#[cfg(target_family = "wasm")]
+pub fn drop_file(name: &str, bytes: &[u8]) -> String {
+    let Ok(zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else {
+        return format!("{name} isn't a zip file. Drop a world or a resource pack as a .zip.");
+    };
+    let has = |file: &str| zip.file_names().any(|n| n == file);
+    if has("pack.mcmeta") {
+        return match add_file(&packs_dir().to_string_lossy(), name, bytes).as_str() {
+            "" => format!("Added {name}. Turn it on in Options > Resource Packs."),
+            why => why.to_owned(),
+        };
+    }
+    if !zip.file_names().any(|n| n == "level.dat" || n.ends_with("/level.dat")) {
+        return format!("{name} is neither a world nor a resource pack.");
+    }
+    let saves = chromium_core::resource_io::current_dir()
+        .unwrap_or_default()
+        .join("saves");
+    match chromium_client::title::import_world(&saves, name, bytes) {
+        Ok(folder) => {
+            let told = format!("World added: {folder}");
+            if let Ok(mut imported) = IMPORTED.lock() {
+                *imported = Some(folder);
+            }
+            told
+        }
+        Err(e) => format!("Could not add {name}: {e}"),
+    }
+}
+/// The world [`drop_file`] added since the last call.
+pub fn take_imported() -> Option<String> {
+    IMPORTED.try_lock().ok()?.take()
+}
+
 /// True once after a file was added: the pack lists are read again.
 pub fn take_added() -> bool {
     ADDED.swap(false, std::sync::atomic::Ordering::AcqRel)

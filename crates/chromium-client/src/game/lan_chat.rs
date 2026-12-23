@@ -172,6 +172,13 @@ impl Game<'_> {
         let Ok((context, id)) = parse.executable() else {
             return false;
         };
+        // After `execute` (or `return run`) the conditions, sources and places come first: the dispatcher's.
+        if matches!(
+            command.trim_start_matches('/').split_whitespace().next(),
+            Some("execute" | "minecraft:execute" | "return" | "minecraft:return")
+        ) {
+            return false;
+        }
         let argument = if id == "me" { "action" } else { "message" };
         let (Some(Arg::Str(text)), true) =
             (context.get(argument), matches!(id, "say" | "me" | "msg"))
