@@ -343,15 +343,17 @@ fn list_area(w: f32, h: f32) -> (f32, f32, f32) {
         (w / 2.0).floor() - (ROW_WIDTH / 2.0).floor(),
     )
 }
+/// Whether worlds on the local network can be found: a browser can't look for them, so no row says it does.
+const SCANS_LAN: bool = !cfg!(target_family = "wasm");
 fn rows(servers: usize, lan: usize) -> impl Iterator<Item = Row> {
     (0..servers)
         .map(Row::Server)
-        .chain(std::iter::once(Row::LanHeader))
+        .chain(SCANS_LAN.then_some(Row::LanHeader))
         .chain((0..lan).map(Row::Lan))
 }
 /// `contentHeight`: the rows and 4 pixels of padding.
 fn content_height(servers: usize, lan: usize) -> f32 {
-    (servers + 1 + lan) as f32 * ROW_HEIGHT + 4.0
+    (servers + usize::from(SCANS_LAN) + lan) as f32 * ROW_HEIGHT + 4.0
 }
 /// The row under `(x, y)` (`getEntryAtPosition`), scrolled by `scroll`.
 fn row_at(

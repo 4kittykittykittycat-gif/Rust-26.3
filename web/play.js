@@ -291,6 +291,14 @@ addEventListener('unhandledrejection', event => {
     log('WARN', `browser refused: ${message}`);
     return;
   }
+  // With the game running, something the page tried and couldn't (a refused clipboard, a server that doesn't answer)
+  // is no reason to end it; the engine crashing is.
+  const crashed = event.reason instanceof WebAssembly.RuntimeError || /unreachable|panicked|out of memory|memory access/i.test(message);
+  if (frames > 100 && !crashed) {
+    event.preventDefault();
+    log('WARN', `page error, the game goes on: ${message}`);
+    return;
+  }
   window.chromiumFailure(event.reason);
 });
 
@@ -341,7 +349,23 @@ for (const type of ['pointerdown', 'keydown']) {
     lockPointer(lockWanted).catch(() => {});
   }, {capture: true});
 }
-document.addEventListener('pointerlockchange', () => log('DEBUG', `pointer lock ${document.pointerLockElement ? 'on' : 'off'}`));
+// Esc while playing only frees the mouse: the browser keeps the key press to itself. The game gets one here, so that it
+// opens its menu. Not when the game let go of the mouse itself (lockWanted is null then), when the window lost the
+// focus (the game pauses for that on its own), or when the browser did pass the key on.
+let escapeAt = 0;
+addEventListener('keydown', event => { if (event.code === 'Escape' && event.isTrusted) escapeAt = performance.now(); }, {capture: true});
+document.addEventListener('pointerlockchange', () => {
+  log('DEBUG', `pointer lock ${document.pointerLockElement ? 'on' : 'off'}`);
+  const canvas = lockWanted;
+  if (document.pointerLockElement || !canvas) return;
+  setTimeout(() => {
+    if (lockWanted !== canvas || document.pointerLockElement || !document.hasFocus() || fatal || !$('#debug').hidden
+        || performance.now() - escapeAt < 400) return;
+    for (const type of ['keydown', 'keyup']) {
+      canvas.dispatchEvent(new KeyboardEvent(type, {key: 'Escape', code: 'Escape', bubbles: true, cancelable: true}));
+    }
+  }, 60);
+});
 
 // ---- Fullscreen: Esc stays the game's ----
 // In fullscreen the keyboard lock hands Esc to the game, so it pauses without leaving

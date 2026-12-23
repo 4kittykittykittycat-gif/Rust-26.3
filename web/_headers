@@ -6,7 +6,7 @@
   Cross-Origin-Embedder-Policy: require-corp
   # cross-origin: the Eaglercraft Online launcher's game window (an isolated page) may embed it
   Cross-Origin-Resource-Policy: cross-origin
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data: http: https: ws: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://eaglercraft.online https://www.eaglercraft.online https://eaglercraftonline.com https://www.eaglercraftonline.com https://chromiumclient.com https://www.chromiumclient.com
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data: http: https: ws: wss:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://eaglercraft.online https://www.eaglercraft.online https://eaglercraftonline.com https://www.eaglercraftonline.com https://chromiumclient.com https://www.chromiumclient.com
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()

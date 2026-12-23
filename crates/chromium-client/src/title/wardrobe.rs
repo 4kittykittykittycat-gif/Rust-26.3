@@ -157,6 +157,12 @@ fn title_case(name: &str) -> String {
 
 /// A library file's label: its name without `.png`, kept short.
 fn file_label(file: &str) -> String {
+    // The signed-in account's own (eo_account.rs), named as in our other versions.
+    match file {
+        "eo-account.png" => return "Account skin".into(),
+        "eo-account-cape.png" => return "Account cape".into(),
+        _ => {}
+    }
     let stem = file.strip_suffix(".png").unwrap_or(file);
     if stem.chars().count() > 14 {
         format!("{}...", stem.chars().take(13).collect::<String>())

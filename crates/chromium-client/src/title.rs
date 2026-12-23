@@ -2452,7 +2452,7 @@ fn wrapped(atlas: &HudAtlas, text: &str, width: f32) -> Vec<String> {
 }
 const SEARCH: crate::clipboard::FieldId = ("world.search", 0);
 /// The update shown on the title screen: U1, U2, ... (each release goes up by one).
-pub const EO_UPDATE: &str = "U3";
+pub const EO_UPDATE: &str = "U4";
 /// The title screen's Wardrobe button (where vanilla has Realms).
 const WARDROBE: u8 = 98;
 /// The title screen's Accounts button (Eaglercraft Online accounts).

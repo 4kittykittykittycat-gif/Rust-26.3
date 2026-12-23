@@ -64,17 +64,18 @@ async function resolveSrv(target) {
   return target;
 }
 
+// Why the region closed a stream, in words for the player. Regions give 3 for nearly everything, a mistyped address
+// too, so what counts is whether the server had answered.
 const REASONS = {
   0x02: '', // closed normally
-  0x03: 'the region lost its connection to the server',
-  0x41: 'the region could not use that address',
-  0x42: 'the server could not be reached',
-  0x43: 'the server did not answer in time',
-  0x44: 'the server refused the connection',
-  0x47: 'the connection timed out',
-  0x48: 'the region blocks that address',
-  0x49: 'the region is busy, try again in a moment',
+  0x43: "The server didn't answer in time. It may be offline.",
+  0x44: 'The server refused the connection. It may be offline, or the port is wrong.',
+  0x47: 'The connection to the server timed out.',
+  0x48: "The relay doesn't allow this server. Try another Region.",
+  0x49: 'The relay has too many connections right now. Try again soon, or choose another Region.',
 };
+const reasonFor = (code, answered) => REASONS[code] ??
+  (answered ? 'Lost the connection to the server.' : "Couldn't reach the server. Check the address, or try again later.");
 
 function packet(type, stream, payload) {
   const out = new Uint8Array(5 + payload.length);
@@ -90,7 +91,7 @@ async function open(id, typed) {
   if (target !== typed) log('HOST', `region ${id}: ${typed} is at ${target} (SRV record)`);
   const [host, port] = splitTarget(target);
   const url = wispUrl(), region = regionName(url);
-  let socket, pump = 0, credit = 0, isOpen = false, ended = false;
+  let socket, pump = 0, credit = 0, isOpen = false, ended = false, answered = false;
   const end = reason => {
     if (ended) return;
     ended = true;
@@ -136,12 +137,13 @@ async function open(id, typed) {
       credit = view.getUint32(5, true);
       send();
     } else if (type === 2 && stream === 1) {
+      answered = true;
       if (!engine.chromium_relay_push(id, data.subarray(5))) { socket.send(packet(4, 1, new Uint8Array([2]))); end(''); }
     } else if (type === 4 && (stream === 1 || stream === 0)) {
-      end(REASONS[data[5]] ?? `the region closed the connection (code ${data[5]})`);
+      end(reasonFor(data[5], answered));
     }
   };
-  socket.onclose = () => end(isOpen ? `the connection to ${region} dropped` : `Could not reach ${region}. Try the other one in Multiplayer > Regions.`);
+  socket.onclose = () => end(isOpen ? `Lost the connection to ${region}.` : `Could not reach ${region}. Try the other one in Multiplayer > Regions.`);
 }
 
 // ---- For the game's Regions screen (crates/chromium-client/src/title/regions.rs) ----

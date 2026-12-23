@@ -1,6 +1,6 @@
-# 26.3 Rust: progress (U3)
+# 26.3 Rust: progress (U4)
 
-Branch `chromium-rust-rebrand`. CI builds it and replaces the `site` branch.
+Branch `chromium-rust-rebrand`. CI builds it and replaces the `site-test` branch. `site`, which the deploy script takes, still holds U3.
 
 ## Done, tested in headless Chrome (software GPU, not a real card)
 - Starts on GPUs that only allow 256 texture layers (U2 stopped with "Launch failed" there).
@@ -18,9 +18,21 @@ Branch `chromium-rust-rebrand`. CI builds it and replaces the `site` branch.
   way. Both work, "Open Pack Folder" opens the file picker for both.
 - Make, save, quit and reopen a world. Unit tests: 742 pass.
 
+## Bugs found with the night tests (U4)
+| # | Status | What happens | Cause and fix |
+|---|---|---|---|
+| R-001 | tested in the local build | Escape while playing only frees the mouse; the menu needs a second Escape | The browser keeps that key press to itself. The page now passes one on when the mouse is taken away (`web/play.js`) |
+| R-002 | only compiled | "Done" covers Private, Public or "Players & Bans" on a big screen with a small GUI | Now never higher than under the last button (`realm_host.rs`) |
+| R-003 | only compiled | A double click on "Close Realm" opens a new public realm | Private and Public ignore presses for 3/4 second after closing |
+| R-004 | tested in the local build | Multiplayer says "Scanning for games on your local network" | A browser can't. The row is gone there |
+| R-005 | only compiled | "the region lost its connection to the server" for a mistyped address | Plain sentences (`web/relay.js`) |
+| R-006 | tested in the local build | The page loaded its fonts from Google: an outside server | Taken out |
+| R-008 | tested in the local build | See-through blocks: in rain and snow, water, ice, stained glass and slime have clear holes, one per drop | Rain was drawn before them and hid them. Now after them and hiding nothing, as in the original (`gfx.rs`, `gfx/weather.rs`) |
+| R-009 | tested in the local build | Closing the tab without "Save and Quit" loses 5 minutes, on a slow computer much more | Saved every 6000 ticks only. Now every 45 seconds of real time, and the browser asks before closing (`game.rs`, `web/realms.js`) |
+| R-010 | only compiled | Any refused request of the page (clipboard, a server that is down) in the middle of the game ends it with "Launch failed" | Only a crash of the engine does that now (`web/play.js`) |
+| R-007 | only compiled | The own skin is called "eo-account" in Edit Profile | "Account skin" |
+
 ## Not done
-- "Everything turns clear" behind see-through blocks: could not be reproduced with about 18 blocks and many settings.
-  Only the clouds fault above was found. Needs the block, GPU and settings where it happens.
 - "Import/Export" in Edit Profile, "players today" in Regions, and LAN relays (this engine has none; button is greyed).
 
 ## Only compiled

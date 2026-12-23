@@ -5036,10 +5036,6 @@ impl Renderer {
                 );
                 pass.set_bind_group(0, &self.group, &[]);
             }
-            if !pack_draws_weather {
-                self.weather.draw(&mut pass, &self.entity_group);
-            }
-            pass.set_bind_group(0, &self.group, &[]);
             if crumbling_quads > 0 {
                 pass.set_pipeline(&self.crumbling_pipeline);
                 pass.set_bind_group(0, &self.entity_group, &[]);
@@ -5175,7 +5171,16 @@ impl Renderer {
             if outline_edges > 0 && frame.outline_after_terrain {
                 self.draw_outline(&mut pass, outline_edges as u32, frame.outline_high_contrast);
             }
+            // LevelRenderer.executeClassicTransparency: clouds, then rain and snow, after everything see-through. Drawn
+            // before it, each drop cut a clear hole into the water, ice and stained glass behind it.
+            if cloud_quads > 0 && !pack_draws_clouds && !clouds_first {
+                self.draw_clouds(&mut pass, cloud_quads);
+            }
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+            if !pack_draws_weather {
+                self.weather.draw(&mut pass, &self.entity_group);
+            }
+            pass.set_bind_group(0, &self.group, &[]);
             // LevelRenderer: the world border after translucent terrain and weather.
             if let Some(b) = frame.border.as_ref().filter(|_| !frame.title) {
                 pass.set_pipeline(&self.border_pipeline);
@@ -5197,9 +5202,6 @@ impl Renderer {
                     ((entity_quads + text_quads + crumbling_quads) * 4) as i32,
                     0..1,
                 );
-            }
-            if cloud_quads > 0 && !pack_draws_clouds && !clouds_first {
-                self.draw_clouds(&mut pass, cloud_quads);
             }
             // LevelRenderer.executeSeeThrough, after the rest of the world.
             if see_through_quads > 0 {

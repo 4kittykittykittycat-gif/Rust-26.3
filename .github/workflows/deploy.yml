@@ -137,23 +137,23 @@ jobs:
       - name: Local copy
         run: cp web/dev_server.py dist/
 
-      # The built site on the `site` branch too (replaced each build): the Eaglercraft Online deploy script
-      # takes it from there, no GitHub sign-in needed.
+      # The built site on the `site-test` branch too (replaced each build), for testers. The Eaglercraft Online deploy
+      # script takes the `site` branch: a build that is approved is copied there by hand.
       - name: Site branch
         if: github.ref == 'refs/heads/chromium-rust-rebrand'
         run: |
           cd dist
-          git init -q -b site
+          git init -q -b site-test
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A
-          git commit -q -m "Eaglercraft Online 26.3 U3 site (${GITHUB_SHA::7})"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" site
+          git commit -q -m "Eaglercraft Online 26.3 U4 site (${GITHUB_SHA::7})"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" site-test
           rm -rf .git
 
       - uses: actions/upload-artifact@v4
         with:
-          name: eaglercraft-online-26.3-U3
+          name: eaglercraft-online-26.3-U4
           path: dist
           retention-days: 30
 

@@ -176,3 +176,11 @@ export function attach(module, logger) {
   const drawn = window.chromiumFrame;
   window.chromiumFrame = () => { drawn?.(); try { picture(); } catch (error) { log('WARN', `realm picture: ${error}`); } };
 }
+
+// Closing the tab with a world open: the browser asks first, as in our other versions. The world itself is saved
+// every 45 seconds and whenever the pause menu opens.
+addEventListener('beforeunload', event => {
+  try { if (!engine?.chromium_realm_world()) return; } catch (_) { return; }
+  event.preventDefault();
+  event.returnValue = '';
+});

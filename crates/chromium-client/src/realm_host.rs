@@ -70,8 +70,21 @@ struct State {
     players_page: bool,
     /// The Secure Mode choice: on unless the host turns it off.
     secure: bool,
+    /// When a realm was closed here.
+    closed: Option<web_time::Instant>,
 }
-static STATE: Mutex<State> = Mutex::new(State { players_page: false, secure: true });
+static STATE: Mutex<State> = Mutex::new(State { players_page: false, secure: true, closed: None });
+
+/// Private and Public sit where "Close Realm" was: the second press of a double click must not open a new realm.
+fn just_closed() -> bool {
+    state().closed.is_some_and(|at| at.elapsed().as_millis() < 750)
+}
+
+/// Where Done goes: as in the game's menus, but never over the lowest button ("Players & Bans"), which is where the
+/// game's place would be on a big screen with a small GUI.
+fn done_y(h: f32) -> f32 {
+    ((h / 4.0).floor() + 144.0).max((h / 2.0).floor() + 74.0).min(h - 26.0)
+}
 fn state() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -133,7 +146,7 @@ fn layout(w: f32, h: f32) -> Vec<Button> {
         out.push((cx - 100.0, cy + 14.0, 98.0, "Private".into(), Action::Private));
         out.push((cx + 2.0, cy + 14.0, 98.0, "Public".into(), Action::Public));
     }
-    out.push((cx - 100.0, ((h / 4.0).floor() + 144.0).min(h - 26.0), 200.0, done, Action::Done));
+    out.push((cx - 100.0, done_y(h), 200.0, done, Action::Done));
     out
 }
 
@@ -152,10 +165,14 @@ pub fn click(w: f32, h: f32, cursor: (f32, f32)) -> (bool, bool) {
     let secure = state().secure;
     match action {
         Action::Secure => state().secure = !secure,
+        Action::Private | Action::Public if just_closed() => {}
         Action::Private => page::start(false, secure),
         Action::Public => page::start(true, secure),
         Action::Copy => page::copy(&address()),
-        Action::Close => page::close(),
+        Action::Close => {
+            page::close();
+            state().closed = Some(web_time::Instant::now());
+        }
         Action::Players => state().players_page = true,
         Action::Command(command) => guard::with(|s| s.commands.push_back(command)),
         Action::Done => return (true, back()),
@@ -240,5 +257,19 @@ fn draw_players(batch: &mut HudBatch, atlas: &HudAtlas, cx: f32, h: f32, centere
     if bans.len() > ban_rows {
         let more = format!("§8+{} more: /realm unban <name>", bans.len() - ban_rows);
         batch.text(atlas, &more, left + 50.0, top - 12.0, white, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn done_is_under_the_other_buttons_at_every_size() {
+        for h in [240.0, 256.0, 270.0, 300.0, 360.0, 480.0, 540.0, 720.0, 1080.0, 1440.0] {
+            let lowest = (h / 2.0_f32).floor() + 48.0 + 20.0;
+            assert!(done_y(h) >= lowest, "height {h}: Done at {} over a button ending at {lowest}", done_y(h));
+            assert!(done_y(h) + 20.0 <= h, "height {h}: Done runs off the screen");
+        }
     }
 }

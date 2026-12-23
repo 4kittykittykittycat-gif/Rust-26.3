@@ -1901,6 +1901,8 @@ struct Game<'a> {
     saving_indicator: chromium_client::hud_overlays::SavingIndicator,
     /// This game's world is autosaving this tick (`MinecraftServer.isSaving`).
     autosaving: bool,
+    /// When it last did.
+    autosaved: web_time::Instant,
     applied_modifiers: Vec<(String, String)>,
     experience: Experience,
     orbs: Vec<ExperienceOrb>,
@@ -5612,7 +5614,16 @@ impl Game<'_> {
             self.world.weather.tick_levels();
             self.tick_weather_effects();
         }
-        self.autosaving = self.ticks.is_multiple_of(6000);
+        // A browser tab is closed without a word: there the world is saved every 45 seconds, as in our other versions,
+        // and by the clock, since a slow computer's ticks would stretch that.
+        self.autosaving = if cfg!(target_family = "wasm") {
+            self.autosaved.elapsed() >= Duration::from_secs(45)
+        } else {
+            self.ticks.is_multiple_of(6000)
+        };
+        if self.autosaving {
+            self.autosaved = web_time::Instant::now();
+        }
         if let Some(serving) = &self.serving {
             serving.set_saving(self.autosaving);
         }
@@ -14869,6 +14880,7 @@ impl<'a> Game<'a> {
             tool_highlight: Default::default(),
             saving_indicator: Default::default(),
             autosaving: false,
+            autosaved: web_time::Instant::now(),
             applied_modifiers: Vec::new(),
             experience: Experience::default(),
             orbs: Vec::new(),
