@@ -387,6 +387,12 @@ window.chromiumAudioOpen = (memory, indices, samples, frames) => {
 for (const type of ['pointerdown', 'keydown']) {
   addEventListener(type, () => { if (audioContext?.state === 'suspended') audioContext.resume().catch(() => {}); }, {capture: true});
 }
+// Quiet while the tab is out of sight. Only what was playing starts again: before the first click the browser wouldn't allow it.
+let quietened = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && audioContext?.state === 'running') { quietened = true; audioContext.suspend().catch(() => {}); }
+  else if (!document.hidden && quietened) { quietened = false; audioContext.resume().catch(() => {}); }
+});
 
 // ---- Mouse: the pointer lock the game asked for, kept ----
 // winit takes the lock as granted, but the browser can refuse it (no user gesture yet, or
